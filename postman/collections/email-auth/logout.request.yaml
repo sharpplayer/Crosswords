@@ -1,0 +1,10 @@
+$kind: http-request
+name: Sign out
+order: 3000
+method: POST
+url: '{{base_url}}/api/account/logout'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('signed out', () => pm.response.to.have.status(204));

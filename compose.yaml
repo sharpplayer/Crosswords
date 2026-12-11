@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:18.3
+    environment:
+      POSTGRES_DB: crosswords
+      POSTGRES_USER: crosswords
+      POSTGRES_PASSWORD: crosswords_dev_only
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - crosswords_postgres:/var/lib/postgresql
+
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+volumes:
+  crosswords_postgres:

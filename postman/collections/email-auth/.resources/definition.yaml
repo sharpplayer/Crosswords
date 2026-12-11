@@ -1,0 +1,6 @@
+$kind: collection
+name: Crosswords email sign-in
+description: Requests for one-time email sign-in. Set base_url and token before running.
+variables:
+  base_url: 'http://localhost:8080'
+  token: ''

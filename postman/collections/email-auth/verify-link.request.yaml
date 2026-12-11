@@ -1,0 +1,17 @@
+$kind: http-request
+name: Verify sign-in link
+order: 2000
+method: POST
+url: '{{base_url}}/api/auth/email/verify'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {"token":"{{token}}"}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('signed in', () => pm.response.to.have.status(200));
+      pm.test('email provider returned', () => pm.expect(pm.response.json().provider).to.eql('email'));

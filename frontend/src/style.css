@@ -39,4 +39,8 @@ h2 { font-size: 36px; margin: 8px 0 14px; }
 .back-button { border: 0; background: transparent; color: #246151; padding: 9px; font-weight: 700; }
 .status-message { padding: 12px; background: #fff0d7; border-radius: 8px; color: #654821; line-height: 1.5; }
 .dialog-footer { margin: 26px 0 0; color: #6c766e; font-size: 13px; line-height: 1.5; }
+.verify-page { max-width: 620px; margin: 80px auto; padding: 32px; }
+.verify-page h1 { font-size: clamp(40px, 5vw, 64px); }
+.verify-page p { line-height: 1.6; }
+.primary-button:disabled { opacity: .55; cursor: wait; }
 @media (max-width: 760px) { .site-header { padding: 20px; } .brand { font-size: 21px; } .login-button { font-size: 13px; padding: 10px 14px; } .hero { margin: 12px auto; padding: 20px; grid-template-columns: 1fr; gap: 30px; } .intro { font-size: 17px; } .crossword-card { max-width: 440px; margin: 0 auto; width: 100%; padding: 24px; } .sign-in-dialog { padding: 30px 24px; } }

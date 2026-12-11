@@ -21,9 +21,31 @@ A crossword definition contains its grid and clues. API responses are built for 
 
 Visitors can play without an account and keep progress in browser storage on that device. Signed-in users can keep progress in their account across devices; a paid subscription grants access to daily puzzles and restricted clues. Registration and subscription are separate choices.
 
-Sign-in options are Google and, once implemented, one-time email links or codes. One-time credentials must be short-lived, single-use, and cleaned up after expiry. Reminder opt-in is separate from sign-in and payment. Sharing puzzle links and completion messages is available to all players.
+Sign-in options are Google and one-time email links. One-time credentials are short-lived, single-use, and cleaned up after expiry. Reminder opt-in is separate from sign-in and payment. Sharing puzzle links and completion messages is available to all players.
 
-Google sign-in uses Spring Security OAuth2 login with the `oauth` profile. It creates a browser session, but account records and progress syncing have not been implemented yet. Email sign-in still needs token verification and an email delivery service.
+Google sign-in uses Spring Security OAuth2 login with the `oauth` profile. Email sign-in stores accounts and one-time token hashes in PostgreSQL and creates a browser session after a user confirms the emailed link. Google account records and progress syncing have not been implemented yet.
+
+### PostgreSQL and Flyway
+
+Create a PostgreSQL database named `crosswords` and a user with permission to create tables. Set `DB_URL` (default `jdbc:postgresql://localhost:5432/crosswords`), `DB_USER` (default `crosswords`), and `DB_PASSWORD` in the backend environment. Spring Boot applies the SQL migrations in `backend/src/main/resources/db/migration` at startup. Flyway records applied versions in `flyway_schema_history`; do not edit a migration after it has been applied.
+
+For local email testing, provide an SMTP server such as Mailpit. Set `SMTP_HOST`, `SMTP_PORT`, and `MAIL_FROM`. If the server needs authentication or TLS, also set `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_AUTH=true`, and `SMTP_STARTTLS=true`. Without SMTP configuration the request endpoint returns 503 and sends no email. The link uses `FRONTEND_URL` (default `http://localhost:5173/`).
+
+The repository includes a local-only `compose.yaml` with PostgreSQL and Mailpit. Run `docker compose up -d`, then copy `backend/.env.example` to `backend/.env` and adjust the values for your machine. Spring Boot loads `backend/.env` automatically when started from either the repository root or the `backend` directory, including from an IDE with either working directory. The `.env` file is ignored by Git. The example uses these local settings:
+
+```text
+DB_URL=jdbc:postgresql://localhost:55432/crosswords
+DB_USER=crosswords
+DB_PASSWORD=crosswords_dev_only
+SMTP_HOST=localhost
+SMTP_PORT=1025
+MAIL_FROM=signin@crosswords.local
+FRONTEND_URL=http://localhost:5173/
+```
+
+Start the backend with `.\gradlew.bat bootRun`, start the frontend with `npm run dev`, and open Mailpit at `http://localhost:8025` to see the one-time link. Mailpit captures messages locally and does not deliver them to real addresses. These Docker credentials are for local development only; use private environment variables in production.
+
+The email flow is `POST /api/auth/email/request` with `{ "email": "reader@example.com" }`, followed by the link's confirmation page and `POST /api/auth/email/verify` with `{ "token": "..." }`. A token expires after 15 minutes, can be used once, and is stored only as a SHA-256 hash. New requests are limited per email; expired tokens are deleted daily. The API contract is in `docs/email-auth-api.yaml`.
 
 ### Configure Google sign-in
 

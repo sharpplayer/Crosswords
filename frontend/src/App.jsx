@@ -5,6 +5,12 @@ export default function App() {
   const [showEmail, setShowEmail] = useState(false)
   const [email, setEmail] = useState('')
   const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [verifyToken, setVerifyToken] = useState(() =>
+    window.location.pathname === '/sign-in/verify'
+      ? new URLSearchParams(window.location.hash.slice(1)).get('token')
+      : null
+  )
   const [providersEnabled, setProvidersEnabled] = useState({ google: false })
   const [account, setAccount] = useState(null)
   const dialogRef = useRef(null)
@@ -42,12 +48,68 @@ export default function App() {
     window.location.assign(`/oauth2/authorization/${provider.toLowerCase()}`)
   }
 
-  function handleEmail(event) {
+  async function handleEmail(event) {
     event.preventDefault()
     if (!email.trim()) {
       return
     }
-    setMessage('Email sign-in is being set up. No email has been sent yet.')
+    setBusy(true)
+    setMessage('')
+    try {
+      const response = await fetch('/api/auth/email/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      })
+      const result = await response.json()
+      setMessage(result.message || (response.ok ? 'Check your inbox for a sign-in link.' : 'Could not send a sign-in link.'))
+    } catch {
+      setMessage('Could not reach the server. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleVerify() {
+    setBusy(true)
+    setMessage('')
+    try {
+      const response = await fetch('/api/auth/email/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: verifyToken }),
+      })
+      const result = await response.json()
+      if (!response.ok) {
+        setMessage(result.message || 'This sign-in link is invalid or has expired.')
+        return
+      }
+      setAccount(result)
+      setVerifyToken(null)
+      window.history.replaceState(null, '', '/')
+      setMessage('You are signed in.')
+    } catch {
+      setMessage('Could not reach the server. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleLogout() {
+    setBusy(true)
+    try {
+      const response = await fetch('/api/account/logout', { method: 'POST' })
+      if (!response.ok) {
+        setMessage('Could not sign out. Please try again.')
+        return
+      }
+      setAccount(null)
+      closeDialog()
+    } catch {
+      setMessage('Could not reach the server. Please try again.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -62,7 +124,17 @@ export default function App() {
         </button>
       </header>
 
-      <main className="hero">
+      {verifyToken ? (
+        <main className="verify-page">
+          <p className="eyebrow">One more step</p>
+          <h1>Continue signing in</h1>
+          <p>Use this one-time link to sign in to Crosswords on this browser.</p>
+          <button className="primary-button" type="button" disabled={busy} onClick={handleVerify}>
+            {busy ? 'Signing in…' : 'Continue signing in'}
+          </button>
+          {message && <p className="status-message" role="status">{message}</p>}
+        </main>
+      ) : <main className="hero">
         <div className="hero-copy">
           <p className="eyebrow">A little time for words</p>
           <h1>Your next puzzle starts here.</h1>
@@ -80,7 +152,7 @@ export default function App() {
           </div>
           <p>Find your moment of clarity.</p>
         </div>
-      </main>
+      </main>}
 
       {isOpen && (
         <div className="dialog-backdrop" onMouseDown={(event) => {
@@ -106,7 +178,9 @@ export default function App() {
             <h2 id="sign-in-title">Log in or register</h2>
             <p className="dialog-intro">{account ? `Signed in with ${account.provider}.` : 'Choose how to sign in. You can play weekly puzzles without an account.'}</p>
 
-            {!showEmail ? (
+            {account ? (
+              <button className="primary-button" type="button" disabled={busy} onClick={handleLogout}>Sign out</button>
+            ) : !showEmail ? (
               <div className="sign-in-options">
                 <button type="button" onClick={() => handleProvider('Google')}>Continue with Google</button>
                 <button type="button" onClick={() => { setShowEmail(true); setMessage('') }}>Continue with email</button>
@@ -115,7 +189,7 @@ export default function App() {
               <form className="email-form" onSubmit={handleEmail}>
                 <label htmlFor="email">Email address</label>
                 <input id="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" />
-                <button className="primary-button" type="submit">Send sign-in link</button>
+                <button className="primary-button" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Send sign-in link'}</button>
                 <button className="back-button" type="button" onClick={() => { setShowEmail(false); setMessage('') }}>Back to sign-in options</button>
               </form>
             )}

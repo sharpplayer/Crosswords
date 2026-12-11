@@ -1,0 +1,93 @@
+openapi: 3.0.3
+info:
+  title: Crosswords email sign-in
+  version: 1.0.0
+paths:
+  /api/account/logout:
+    post:
+      summary: End the current browser session
+      responses:
+        '204':
+          description: Signed out or already signed out.
+  /api/auth/email/request:
+    post:
+      summary: Request a one-time sign-in link
+      description: Always returns the same success response for valid email addresses. Requests may be throttled without revealing account existence.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 320
+      responses:
+        '202':
+          description: Request accepted, including when throttled.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        '400':
+          description: Invalid email address.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        '503':
+          description: Email delivery is not configured or unavailable.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+  /api/auth/email/verify:
+    post:
+      summary: Consume a one-time sign-in token
+      description: A valid token creates or finds an account, starts a browser session, and cannot be reused.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+      responses:
+        '200':
+          description: Signed in. A session cookie is set.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  provider:
+                    type: string
+                    example: email
+                  name:
+                    type: string
+                  email:
+                    type: string
+        '400':
+          description: Token invalid, expired, or already used.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
