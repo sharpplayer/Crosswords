@@ -1,0 +1,45 @@
+package com.crosswords;
+
+import java.util.Map;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/account")
+public class AccountController {
+    private final ObjectProvider<ClientRegistrationRepository> registrations;
+
+    public AccountController(ObjectProvider<ClientRegistrationRepository> registrations) {
+        this.registrations = registrations;
+    }
+
+    @GetMapping("/providers")
+    Map<String, Boolean> providers() {
+        ClientRegistrationRepository repository = registrations.getIfAvailable();
+        return Map.of("google", repository != null && repository.findByRegistrationId("google") != null);
+    }
+
+    @GetMapping("/me")
+    ResponseEntity<Map<String, String>> me(Authentication authentication) {
+        if (!(authentication instanceof OAuth2AuthenticationToken oauth)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+
+        OAuth2User user = oauth.getPrincipal();
+        String displayName = user.getAttribute("name");
+        String email = user.getAttribute("email");
+
+        return ResponseEntity.ok(Map.of(
+                "provider", oauth.getAuthorizedClientRegistrationId(),
+                "name", displayName == null ? "" : displayName,
+                "email", email == null ? "" : email));
+    }
+}

@@ -4,6 +4,8 @@ Starter project with a Spring Boot backend and a React frontend. Puzzle features
 
 ## Planned puzzle model
 
+PostgreSQL is the chosen database for puzzle definitions, weekly appearances, accounts, subscriptions, sign-in tokens, and member progress. Puzzle image files will be served by the backend, with references stored in puzzle definitions.
+
 The shared puzzle definition has a permanent ID, display name, type, and URL slug. Crossword, jigword, and word search definitions provide their own format-specific data. Player progress is stored separately from the definition.
 
 A crossword definition contains its grid and clues. API responses are built for the current visitor: restricted clue text and solutions are not sent to users without access.
@@ -19,7 +21,17 @@ A crossword definition contains its grid and clues. API responses are built for 
 
 Visitors can play without an account and keep progress in browser storage on that device. Signed-in users can keep progress in their account across devices; a paid subscription grants access to daily puzzles and restricted clues. Registration and subscription are separate choices.
 
-Planned sign-in options are Google, Microsoft, and one-time email links or codes. One-time credentials must be short-lived, single-use, and cleaned up after expiry. Reminder opt-in is separate from sign-in and payment. Sharing puzzle links and completion messages is available to all players.
+Sign-in options are Google and, once implemented, one-time email links or codes. One-time credentials must be short-lived, single-use, and cleaned up after expiry. Reminder opt-in is separate from sign-in and payment. Sharing puzzle links and completion messages is available to all players.
+
+Google sign-in uses Spring Security OAuth2 login with the `oauth` profile. It creates a browser session, but account records and progress syncing have not been implemented yet. Email sign-in still needs token verification and an email delivery service.
+
+### Configure Google sign-in
+
+Create an OAuth web application with Google. For local development, register this redirect URI:
+
+- `http://localhost:8080/login/oauth2/code/google`
+
+Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the backend environment and run with `SPRING_PROFILES_ACTIVE=oauth`. The frontend development server proxies the sign-in start route to Spring Boot; Spring Boot receives the callback directly on port 8080 and redirects back to the frontend. Set `FRONTEND_URL` to the public frontend URL when deploying. Keep credentials out of Git.
 
 ## Requirements
 
