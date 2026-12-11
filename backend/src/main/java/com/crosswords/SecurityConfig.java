@@ -17,7 +17,8 @@ public class SecurityConfig {
             @Value("${app.frontend-url:http://localhost:5173/}") String frontendUrl) throws Exception {
         http.authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll());
         http.csrf(csrf -> csrf.ignoringRequestMatchers(
-                "/api/auth/email/request", "/api/auth/email/verify", "/api/account/logout"));
+                "/api/auth/email/request", "/api/auth/email/verify", "/api/account/logout",
+                "/api/weekly/*/check"));
 
         if (registrations.getIfAvailable() != null) {
             http.oauth2Login(oauth -> oauth.defaultSuccessUrl(frontendUrl, true));

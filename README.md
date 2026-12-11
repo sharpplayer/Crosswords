@@ -1,6 +1,35 @@
 # Crosswords
 
-Starter project with a Spring Boot backend and a React frontend. Puzzle features are not implemented yet.
+Spring Boot and React crossword site with private JSON puzzle import and a playable weekly crossword.
+
+## Private crossword imports
+
+Place crossword JSON files in `backend/puzzles/` when running the backend from `backend` (or `puzzles/` when running from the repository root). Both folders are ignored by Git. Set `PUZZLE_IMPORT_DIR` to an absolute directory path to use the same folder regardless of working directory. The backend creates the folder if needed, imports files at startup, and rescans it every 30 seconds. An admin app can later write validated JSON into this folder.
+
+Each file needs a stable UUID `id`, a `type` (currently `crossword`), a unique lowercase `slug`, a `title`, a `grid` array of equal-length rows (`.` for an empty square and `#` for a block), and `clues.across` and `clues.down` objects keyed by printed clue numbers. Every numbered entry in the grid must have a nonempty clue. A completed `solution` array is optional while entering a puzzle; when supplied, it must have the same shape as the grid, with uppercase answer letters and matching `#` blocks. A puzzle needs a solution before the app can check answers or reveal them. For example:
+
+```json
+{
+  "id": "5bd51944-8d02-45ce-b075-0f887416138d",
+  "type": "crossword",
+  "slug": "sample-crossword",
+  "title": "Sample Crossword",
+  "weeklyDates": ["2026-12-11"],
+  "archiveClues": {"across": [1], "down": [2]},
+  "grid": ["...", ".#.", "..."],
+  "solution": ["CAT", "A#O", "TEN"],
+  "clues": {
+    "across": {"1": "First clue", "3": "Second clue"},
+    "down": {"1": "First down clue", "2": "Second down clue"}
+  }
+}
+```
+
+Imports update existing records by ID when the JSON changes. Invalid files are skipped and logged, leaving the last valid database version intact. Removing a file does not delete its database record. The attached crossword has been entered locally as `backend/puzzles/crossword-1.json`; that file is ignored by Git and now includes its completed grid.
+
+`weeklyDates` publishes appearances separately from the puzzle definition. The first crossword is scheduled for 11 December 2026. Each date is unique across puzzles and gives a stable `/weekly/{date}` URL, so a puzzle can return in another week with separate progress later. Removing a date from JSON does not erase a published appearance; an existing date cannot be assigned to a different puzzle by another file. `GET /api/featured/weekly` returns the latest appearance started in the past seven days, using `Europe/London` by default (`WEEKLY_ZONE` changes this). Its response contains the appearance date, puzzle ID, title, type, slug, and weekly URL, but no clues or solution. See `docs/weekly-puzzle-api.yaml` for the response contract.
+
+The frontend calculates the printed numbers from `grid`: scan cells left to right, top to bottom; number a white cell when it starts a horizontal or vertical answer of at least two cells. The same number belongs to both directions when both start at that cell. The importer also uses this rule to check clue numbers. The home page loads the current weekly appearance and its playable grid and clues. Entries are saved in browser storage under the appearance date. The server checks a completed grid without sending the solution to the browser. After 28 days, the API still sends the grid but only the clue text listed in `archiveClues`; other clue values are null. The frontend shows those clues as locked and links to the latest weekly puzzle. Sign-in remains available, but account-backed progress syncing and subscriptions are not implemented yet.
 
 ## Planned puzzle model
 

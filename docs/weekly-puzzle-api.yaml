@@ -1,0 +1,97 @@
+openapi: 3.0.3
+info:
+  title: Weekly puzzle API
+  version: 1.0.0
+paths:
+  /api/weekly/{date}:
+    get:
+      summary: Playable weekly crossword
+      description: Returns the grid and all clues during the first 28 days. Older appearances retain the grid and only the clues selected for public archive access; other clue values are null. Never returns the solution.
+      parameters:
+        - in: path
+          name: date
+          required: true
+          schema: {type: string, format: date}
+      responses:
+        '200':
+          description: Public puzzle definition
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [appearanceDate, puzzleId, type, slug, title, access, grid, clues]
+                properties:
+                  appearanceDate: {type: string, format: date}
+                  puzzleId: {type: string, format: uuid}
+                  type: {type: string, example: crossword}
+                  slug: {type: string}
+                  title: {type: string}
+                  access: {type: string, enum: [FULL, PREVIEW]}
+                  grid:
+                    type: array
+                    items: {type: string}
+                  clues:
+                    type: object
+                    properties:
+                      across: {type: object, additionalProperties: {type: string, nullable: true}}
+                      down: {type: object, additionalProperties: {type: string, nullable: true}}
+        '404':
+          description: Appearance missing or future
+  /api/weekly/{date}/check:
+    post:
+      summary: Check a completed weekly crossword
+      description: Checks entries without returning the solution or identifying incorrect cells.
+      parameters:
+        - in: path
+          name: date
+          required: true
+          schema: {type: string, format: date}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rows]
+              properties:
+                rows:
+                  type: array
+                  items: {type: string}
+      responses:
+        '200':
+          description: Whether all squares are filled and correct
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [complete, correct]
+                properties:
+                  complete: {type: boolean}
+                  correct: {type: boolean}
+        '400':
+          description: Entries do not match the grid dimensions or blocks
+        '404':
+          description: Appearance missing, future, or older than 28 days
+        '409':
+          description: Puzzle has no solution
+  /api/featured/weekly:
+    get:
+      summary: Current weekly puzzle appearance
+      description: Returns the latest appearance started within the past seven days in the configured weekly time zone. Does not include clues or solutions.
+      responses:
+        '200':
+          description: Current weekly appearance
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [appearanceDate, puzzleId, title, type, slug, url]
+                properties:
+                  appearanceDate: {type: string, format: date}
+                  puzzleId: {type: string, format: uuid}
+                  title: {type: string}
+                  type: {type: string, example: crossword}
+                  slug: {type: string}
+                  url: {type: string, example: /weekly/2026-12-11}
+        '404':
+          description: No weekly appearance is active

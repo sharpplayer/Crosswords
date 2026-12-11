@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import Crossword from './Crossword'
 
 export default function App() {
   const [isOpen, setIsOpen] = useState(false)
@@ -13,6 +14,8 @@ export default function App() {
   )
   const [providersEnabled, setProvidersEnabled] = useState({ google: false })
   const [account, setAccount] = useState(null)
+  const [weeklyPuzzle, setWeeklyPuzzle] = useState(null)
+  const [weeklyError, setWeeklyError] = useState('')
   const dialogRef = useRef(null)
 
   useEffect(() => {
@@ -26,6 +29,27 @@ export default function App() {
       .then(setAccount)
       .catch(() => setAccount(null))
   }, [])
+
+  useEffect(() => {
+    if (verifyToken) return
+    const date = window.location.pathname.match(/^\/weekly\/(\d{4}-\d{2}-\d{2})$/)?.[1]
+    const load = async () => {
+      try {
+        let appearanceDate = date
+        if (!appearanceDate) {
+          const featured = await fetch('/api/featured/weekly')
+          if (!featured.ok) throw new Error('No weekly puzzle is available yet.')
+          appearanceDate = (await featured.json()).appearanceDate
+        }
+        const response = await fetch(`/api/weekly/${appearanceDate}`)
+        if (!response.ok) throw new Error('This weekly puzzle is unavailable.')
+        setWeeklyPuzzle(await response.json())
+      } catch (error) {
+        setWeeklyError(error.message || 'Could not load the weekly puzzle.')
+      }
+    }
+    load()
+  }, [verifyToken])
 
   useEffect(() => {
     if (isOpen) {
@@ -117,7 +141,7 @@ export default function App() {
       <header className="site-header">
         <a className="brand" href="/" aria-label="Crosswords home">
           <span className="brand-mark" aria-hidden="true">✣</span>
-          <span>Crosswords</span>
+          <span>{weeklyPuzzle?.title || 'Crosswords'}</span>
         </a>
         <button className="login-button" type="button" onClick={() => setIsOpen(true)}>
           {account ? account.name || account.email || 'Account' : 'Log in / Register'}
@@ -134,24 +158,14 @@ export default function App() {
           </button>
           {message && <p className="status-message" role="status">{message}</p>}
         </main>
-      ) : <main className="hero">
-        <div className="hero-copy">
-          <p className="eyebrow">A little time for words</p>
-          <h1>Your next puzzle starts here.</h1>
-          <p className="intro">Play the weekly crossword without an account. Sign in when you want to save your progress across devices.</p>
-          <button className="primary-button" type="button" onClick={() => setIsOpen(true)}>
-            Save progress across devices
-          </button>
-          <p className="quiet-note">Weekly puzzles will be free to play. More puzzles are on the way.</p>
-        </div>
-        <div className="crossword-card" aria-hidden="true">
-          <div className="crossword-grid">
-            {['W', 'O', 'R', 'D', 'S', 'A', '', 'I', '', 'H', 'V', 'E', 'R', 'B', 'A', 'E', '', 'D', '', 'R', 'S', 'O', 'L', 'V', 'E'].map((letter, index) => (
-              <span className={letter ? 'square' : 'square blocked'} key={index}>{letter}</span>
-            ))}
-          </div>
-          <p>Find your moment of clarity.</p>
-        </div>
+      ) : <main>
+        {weeklyPuzzle ? <Crossword key={weeklyPuzzle.appearanceDate} puzzle={weeklyPuzzle} onSignIn={() => setIsOpen(true)} /> : (
+          <section className="weekly-empty">
+            <p className="eyebrow">Weekly crossword</p>
+            <h1>{weeklyError || 'Loading this week’s puzzle…'}</h1>
+            {weeklyError && <a href="/">Return home</a>}
+          </section>
+        )}
       </main>}
 
       {isOpen && (

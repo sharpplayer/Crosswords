@@ -1,0 +1,95 @@
+package com.crosswords;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.http.MediaType;
+import tools.jackson.databind.ObjectMapper;
+
+@SpringBootTest
+class WeeklyPuzzleApiTests {
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    CrosswordImportService importer;
+
+    @Autowired
+    ObjectMapper mapper;
+
+    @Test
+    void returnsCurrentWeeklyAppearanceWithoutSolution(@TempDir Path directory) throws Exception {
+        Path file = directory.resolve("weekly-test.json");
+        Files.writeString(file, """
+                {"id":"c464ad50-0cbc-4db7-a11d-f7c568034f50", "type":"crossword",
+                 "slug":"weekly-test", "title":"Weekly Test", "weeklyDates":["2031-05-02"],
+                 "archiveClues":{"across":[1],"down":[2]},
+                 "grid":["...",".#.","..."], "solution":["CAT","A#O","TEN"],
+                 "clues":{"across":{"1":"First","3":"Second"},
+                          "down":{"1":"First down","2":"Second down"}}}
+                """);
+        importer.importFile(file);
+        MockMvc mvc = mvcAt("2031-05-02T12:00:00Z");
+        mvc.perform(get("/api/featured/weekly"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.appearanceDate").value("2031-05-02"))
+                .andExpect(jsonPath("$.slug").value("weekly-test"))
+                .andExpect(jsonPath("$.url").value("/weekly/2031-05-02"))
+                .andExpect(jsonPath("$.solution").doesNotExist());
+        mvc.perform(get("/api/weekly/2031-05-02"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.access").value("FULL"))
+                .andExpect(jsonPath("$.clues.across['1']").value("First"))
+                .andExpect(jsonPath("$.solution").doesNotExist());
+        mvc.perform(post("/api/weekly/2031-05-02/check")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rows\":[\"CAT\",\"A#O\",\"TEN\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.complete").value(true))
+                .andExpect(jsonPath("$.correct").value(true));
+        mvc.perform(post("/api/weekly/2031-05-02/check")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rows\":[\"BAT\",\"A#O\",\"TEN\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.correct").value(false));
+        MockMvc archived = mvcAt("2031-05-30T12:00:00Z");
+        archived.perform(get("/api/weekly/2031-05-02"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.access").value("PREVIEW"))
+                .andExpect(jsonPath("$.grid[0]").value("..."))
+                .andExpect(jsonPath("$.clues.across['1']").value("First"))
+                .andExpect(jsonPath("$.clues.across['3']").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.clues.down['1']").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.clues.down['2']").value("Second down"))
+                .andExpect(jsonPath("$.solution").doesNotExist());
+        archived.perform(post("/api/weekly/2031-05-02/check")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rows\":[\"CAT\",\"A#O\",\"TEN\"]}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void returnsNotFoundAfterWeeklyWindow() throws Exception {
+        mvcAt("2032-01-01T12:00:00Z").perform(get("/api/featured/weekly"))
+                .andExpect(status().isNotFound());
+    }
+
+    private MockMvc mvcAt(String instant) {
+        Clock clock = Clock.fixed(Instant.parse(instant), ZoneOffset.UTC);
+        return MockMvcBuilders.standaloneSetup(new WeeklyPuzzleController(jdbc, mapper, clock, "Europe/London")).build();
+    }
+}

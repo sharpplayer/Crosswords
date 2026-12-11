@@ -5,9 +5,9 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      '/api': 'http://localhost:8080',
-      '/oauth2': 'http://localhost:8080',
-      '/login': 'http://localhost:8080',
+      '/api': process.env.BACKEND_URL || 'http://localhost:8080',
+      '/oauth2': process.env.BACKEND_URL || 'http://localhost:8080',
+      '/login': process.env.BACKEND_URL || 'http://localhost:8080',
     },
   },
 })
