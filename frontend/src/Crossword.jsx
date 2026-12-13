@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import StoryClues from './StoryClues'
+import StoryCharacters from './StoryCharacters'
 
 function buildEntries(grid) {
   const across = []
@@ -45,12 +47,36 @@ function savedLetters(date) {
   }
 }
 
+function savedCompletion(date) {
+  try {
+    return localStorage.getItem(`crossword:weekly:${date}:completed`) === 'true'
+  } catch {
+    return false
+  }
+}
+
 export default function Crossword({ puzzle, onSignIn }) {
   const { grid, clues, appearanceDate, access } = puzzle
+  const isStory = puzzle.type === 'story'
+  const [characterSlots, setCharacterSlots] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(`crossword:weekly:${appearanceDate}:characters`) || '[]')
+      const used = new Set()
+      return Array.isArray(saved) ? saved.map((key) => {
+        if (!puzzle.highlightedCells?.includes(key) || used.has(key)) return null
+        used.add(key)
+        return key
+      }).slice(0, puzzle.highlightedCells?.length || 0) : []
+    } catch { return [] }
+  })
   const entries = useMemo(() => buildEntries(grid), [grid])
   const [letters, setLetters] = useState(() => savedLetters(appearanceDate))
   const [selection, setSelection] = useState(null)
+  const [completed, setCompleted] = useState(() => savedCompletion(appearanceDate))
+  const [busy, setBusy] = useState(false)
+  const revision = useRef(0)
   const [check, setCheck] = useState('')
+  const [feedback, setFeedback] = useState([])
   const [shareMessage, setShareMessage] = useState('')
   const [mobileKeyboard, setMobileKeyboard] = useState(() => window.matchMedia('(max-width: 620px)').matches)
   const [focusedCell, setFocusedCell] = useState(null)
@@ -58,6 +84,14 @@ export default function Crossword({ puzzle, onSignIn }) {
   const inputRefs = useRef({})
   const cluesRef = useRef(null)
   const repeatedPressRef = useRef(false)
+
+  function changeCharacters(slots) {
+    setFeedback((current) => current.filter((item) => item.part !== 'characters'))
+    revision.current += 1
+    setCharacterSlots(slots)
+    setCheck('')
+    try { localStorage.setItem(`crossword:weekly:${appearanceDate}:characters`, JSON.stringify(slots)) } catch { /* Keep playing without storage. */ }
+  }
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 620px)')
@@ -81,6 +115,28 @@ export default function Crossword({ puzzle, onSignIn }) {
   useEffect(() => {
     localStorage.setItem(`crossword:weekly:${appearanceDate}`, JSON.stringify(letters))
   }, [appearanceDate, letters])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(`crossword:weekly:${appearanceDate}:completed`, JSON.stringify(completed))
+    } catch {
+      // Completion still applies for the current session when storage is unavailable.
+    }
+  }, [appearanceDate, completed])
+
+  function retryPuzzle() {
+    setFeedback([])
+    revision.current += 1
+    setLetters({})
+    changeCharacters([])
+    setCompleted(false)
+    setCheck('')
+    setShareMessage('')
+    setSelection(null)
+    setFocusedCell(null)
+    setKeyboardDismissed(false)
+    repeatedPressRef.current = false
+  }
 
   const active = selection && entries[selection.direction].find((entry) => entry.number === selection.number)
 
@@ -113,6 +169,9 @@ export default function Crossword({ puzzle, onSignIn }) {
   }
 
   function enterLetter(key, value) {
+    if (completed) return
+    setFeedback([])
+    revision.current += 1
     const letter = value.toUpperCase().replace(/[^A-Z]/g, '').slice(-1)
     setLetters((current) => ({ ...current, [key]: letter }))
     setCheck('')
@@ -123,19 +182,33 @@ export default function Crossword({ puzzle, onSignIn }) {
   }
 
   function deleteLetter(key = focusedCell) {
-    if (!key) return
+    if (completed || !key) return
+    setFeedback([])
+    revision.current += 1
     const index = active?.cells.indexOf(key) ?? -1
-    const previous = index > 0 ? active.cells[index - 1] : key
-    const clearKey = !letters[key] ? previous : key
-    setLetters((current) => ({ ...current, [clearKey]: '' }))
-    setCheck('')
-    focusCell(previous)
+    if (letters[key]) {
+      setLetters((current) => ({ ...current, [key]: '' }))
+      setCheck('')
+      return
+    }
+    if (index > 0) {
+      const previous = active.cells[index - 1]
+      setLetters((current) => ({ ...current, [previous]: '' }))
+      setCheck('')
+      focusCell(previous)
+    }
   }
 
   function handleKey(event, key, row, column) {
     if (event.key === 'Backspace') {
       event.preventDefault()
       deleteLetter(key)
+      return
+    }
+    if (/^[a-z]$/i.test(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault()
+      enterLetter(key, event.key)
+      return
     }
     const steps = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }
     if (steps[event.key]) {
@@ -156,6 +229,9 @@ export default function Crossword({ puzzle, onSignIn }) {
   }
 
   async function checkAnswers() {
+    if (completed || busy) return
+    const checkedRevision = revision.current
+    setBusy(true)
     const rows = grid.map((row, rowIndex) => [...row].map((cell, column) =>
       cell === '#' ? '#' : letters[`${rowIndex}-${column}`] || '.'
     ).join(''))
@@ -163,14 +239,26 @@ export default function Crossword({ puzzle, onSignIn }) {
       const response = await fetch(`/api/weekly/${appearanceDate}/check`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rows }),
+        body: JSON.stringify({ rows, ...(isStory ? { answers: puzzle.characterLengths.map((length, word) => {
+          const start = puzzle.characterLengths.slice(0, word).reduce((sum, size) => sum + size, 0)
+          return Array.from({ length }, (_, index) => letters[characterSlots[start + index]] || '.').join('')
+        }) } : {}) }),
       })
       if (!response.ok) throw new Error('Check failed')
       const result = await response.json()
-      setCheck(!result.complete ? 'Fill every square before checking.' : result.correct
-        ? 'Well done — you completed the crossword!' : 'Some letters need another look.')
+      if (revision.current !== checkedRevision) return
+      setFeedback(result.feedback || [])
+      if (result.complete && result.correct) {
+        setCompleted(true)
+        setFocusedCell(null)
+      }
+      setCheck(result.correct ? `Well done — you completed the ${isStory ? 'story' : 'crossword'}!` : '')
     } catch {
-      setCheck('Could not check answers. Please try again.')
+      if (revision.current === checkedRevision) {
+        setCheck('Could not check answers. Please try again.')
+      }
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -192,10 +280,11 @@ export default function Crossword({ puzzle, onSignIn }) {
     <section className="play-area" aria-labelledby="puzzle-title">
       <div className="play-heading">
         <div>
-          <p className="eyebrow">Weekly crossword · {appearanceDate}</p>
+          <p className="eyebrow">Weekly {isStory ? 'story' : 'crossword'} · {appearanceDate}</p>
           <h1 id="puzzle-title" className="visually-hidden">{puzzle.title}</h1>
         </div>
       </div>
+      {puzzle.note?.trim() && <p className="puzzle-note">{puzzle.note}</p>}
       {access === 'PREVIEW' && (
         <div className="archive-notice">
           <h2>Some clues are now for subscribers</h2>
@@ -214,9 +303,10 @@ export default function Crossword({ puzzle, onSignIn }) {
               if (cell === '#') return <span className="play-cell blocked" key={key} aria-hidden="true" />
               const highlighted = active?.cells.includes(key)
               return (
-                <label className={`play-cell${highlighted ? ' active' : ''}`} key={key}>
+                <label className={`play-cell${highlighted ? ' active' : ''}${puzzle.highlightedCells?.includes(key) ? ' story-highlight' : ''}${feedback.some((item) => item.part === 'grid' && item.targets.includes(key)) ? ' check-error' : ''}`} key={key}>
                   {entries.numbers[key] && <span className="cell-number">{entries.numbers[key]}</span>}
                   <input
+                    aria-invalid={feedback.some((item) => item.part === 'grid' && item.targets.includes(key)) || undefined}
                     ref={(element) => { inputRefs.current[key] = element }}
                     aria-label={`Row ${rowIndex + 1}, column ${column + 1}${entries.numbers[key] ? `, number ${entries.numbers[key]}` : ''}`}
                     autoComplete="off"
@@ -224,10 +314,11 @@ export default function Crossword({ puzzle, onSignIn }) {
                     autoCorrect="off"
                     spellCheck={false}
                     inputMode={mobileKeyboard ? 'none' : 'text'}
+                    readOnly
+                    disabled={completed}
                     maxLength={1}
                     value={letters[key] || ''}
-                    onFocus={(event) => {
-                      event.target.select()
+                    onFocus={() => {
                       setFocusedCell(key)
                       setKeyboardDismissed(false)
                       if (!active?.cells.includes(key)) chooseCell(key)
@@ -240,7 +331,7 @@ export default function Crossword({ puzzle, onSignIn }) {
                       chooseCell(key, repeatedPressRef.current)
                       repeatedPressRef.current = false
                     }}
-                    onChange={(event) => enterLetter(key, event.target.value)}
+                    onContextMenu={(event) => event.preventDefault()}
                     onKeyDown={(event) => handleKey(event, key, rowIndex, column)}
                   />
                 </label>
@@ -249,10 +340,13 @@ export default function Crossword({ puzzle, onSignIn }) {
           </div>
           <div className="selected-clue" aria-live="polite">
             {active ? (
-              <><strong>{active.number} {active.direction === 'across' ? 'Across' : 'Down'}</strong><span>{clues[active.direction][active.number] ?? 'Clue available with a subscription'}</span></>
-            ) : <span>Select a square to see its clue. Your entries are saved on this device.</span>}
+              <><strong>{active.number} {active.direction === 'across' ? 'Across' : 'Down'}</strong>{isStory && access !== 'PREVIEW'
+                ? <StoryClues sentences={puzzle.story.filter((sentence) => sentence.includes(`(${active.number}${active.direction === 'across' ? 'A' : 'D'})`))} entries={entries} letters={letters} active={active} chooseEntry={chooseEntry} />
+                : <span>{clues[active.direction][active.number] ?? 'Clue available with a subscription'}</span>}</>
+            ) : <span className="puzzle-note">Select a square to see its clue. Your entries are saved on this device.</span>}
           </div>
-          {mobileKeyboard && focusedCell && !keyboardDismissed && (
+          {isStory && <StoryCharacters puzzle={puzzle} letters={letters} slots={characterSlots} onChange={(slots) => { changeCharacters(slots); setKeyboardDismissed(true) }} completed={completed} />}
+          {!completed && mobileKeyboard && focusedCell && !keyboardDismissed && (
             <div className="letter-keyboard" aria-label="Crossword keyboard">
               {['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((row, index) => (
                 <div className="keyboard-row" key={row}>
@@ -266,7 +360,9 @@ export default function Crossword({ puzzle, onSignIn }) {
           )}
         </div>
         <details className="all-clues" ref={cluesRef} open>
-          <summary>All clues</summary>
+          <summary>{isStory ? 'The story' : 'All clues'}</summary>
+          {isStory && access !== 'PREVIEW' ? <StoryClues sentences={puzzle.story} entries={entries} letters={letters} active={active} chooseEntry={chooseEntry} /> : <>
+          {clues.note?.trim() && <p className="clues-note">{clues.note}</p>}
           <div className="clue-columns">
           {['across', 'down'].map((direction) => (
             <div className="clue-list" key={direction}>
@@ -285,13 +381,17 @@ export default function Crossword({ puzzle, onSignIn }) {
             </div>
           ))}
           </div>
+          </>}
         </details>
         <div className="puzzle-actions">
           <div className="action-buttons">
-            {access !== 'PREVIEW' && <button className="primary-button" type="button" onClick={checkAnswers}>Check answers</button>}
+            {completed
+              ? <button className="primary-button" type="button" onClick={retryPuzzle}>Retry</button>
+              : access !== 'PREVIEW' && <button className="primary-button" type="button" disabled={busy} onClick={checkAnswers}>{busy ? 'Checking…' : 'Check answers'}</button>}
             <button className="share-button" type="button" onClick={sharePuzzle}>Share puzzle</button>
           </div>
           {check && <p role="status">{check}</p>}
+          {!completed && <div role="status">{feedback.map((item) => <p key={item.part}>{item.message}</p>)}</div>}
           {shareMessage && <p role="status">{shareMessage}</p>}
         </div>
       </div>

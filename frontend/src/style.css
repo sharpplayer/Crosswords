@@ -60,7 +60,7 @@ h2 { font-size: 36px; margin: 8px 0 14px; }
 .play-cell.blocked { background: #263b35; }
 .play-cell.active { background: #dcece3; }
 .play-cell:focus-within { background: #f6dfa5; z-index: 1; }
-.play-cell input { width: 100%; height: 100%; border: 0; outline: 0; background: transparent; color: #193f39; text-align: center; font-size: clamp(15px, 2.2vw, 27px); font-weight: 700; text-transform: uppercase; padding: 8px 0 0; }
+.play-cell input { width: 100%; height: 100%; border: 0; outline: 0; background: transparent; color: #193f39; text-align: center; font-size: clamp(15px, 2.2vw, 27px); font-weight: 700; text-transform: uppercase; padding: 8px 0 0; caret-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .cell-number { position: absolute; top: 2px; left: 3px; font-size: clamp(7px, .85vw, 11px); font-weight: 700; pointer-events: none; }
 .puzzle-actions { grid-column: 1 / -1; margin: 18px 0; }
 .action-buttons { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -68,6 +68,8 @@ h2 { font-size: 36px; margin: 8px 0 14px; }
 .selected-clue { display: flex; gap: 12px; align-items: baseline; min-height: 52px; padding: 14px 0; line-height: 1.45; }
 .selected-clue strong { white-space: nowrap; color: #193f39; }
 .letter-keyboard { display: none; }
+.puzzle-note, .clues-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+.clues-note { margin: 0 0 16px; line-height: 1.5; }
 .all-clues { min-width: 0; }
 .all-clues summary { cursor: pointer; font-weight: 700; color: #193f39; margin: 0 0 14px; }
 @media (min-width: 1001px) { .all-clues summary { display: none; } }
@@ -88,3 +90,83 @@ h2 { font-size: 36px; margin: 8px 0 14px; }
 @media (max-width: 1000px) { .puzzle-layout { grid-template-columns: 1fr; } .grid-panel { max-width: 650px; } }
 @media (max-width: 620px) { .site-header { gap: 12px; padding: 12px; } .brand { min-width: 0; font-size: 19px; } .brand-mark { flex: none; } .login-button { flex: none; padding: 8px 10px; } .play-area, .weekly-empty { padding: 0 8px 24px; margin-top: 0; } .play-heading { margin: 4px 0 10px; } .puzzle-layout { gap: 4px; } .clue-columns { grid-template-columns: 1fr; } .play-cell input { font-size: clamp(12px, 4vw, 18px); padding-top: 6px; } .cell-number { top: 1px; left: 2px; font-size: clamp(6px, 1.8vw, 9px); } .selected-clue { padding: 10px 2px; min-height: 54px; } .puzzle-actions { margin: 8px 0 14px; } .action-buttons { flex-wrap: nowrap; gap: 8px; } .action-buttons button { flex: 1; min-width: 0; padding: 12px 8px; font-size: 13px; } }
 @media (max-width: 620px) { .play-area { padding-bottom: 160px; } .play-cell input { scroll-margin-bottom: 155px; } .letter-keyboard { display: grid; gap: 4px; position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; padding: 8px max(6px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); background: #e8ede7; box-shadow: 0 -4px 18px #193f3926; } .keyboard-row { display: flex; justify-content: center; gap: 3px; } .keyboard-row button { flex: 1; min-width: 0; max-width: 44px; height: 38px; padding: 0; border: 1px solid #b8c8bc; border-radius: 5px; background: #fffefa; color: #193f39; font-size: 16px; font-weight: 700; touch-action: manipulation; } .keyboard-row .keyboard-special { flex: 1.4; max-width: 58px; background: #d2ddd3; } .keyboard-row button:disabled { opacity: .4; } }
+
+/* Letter riddles: optional working marks and a separate answer column. */
+.riddle-area { max-width: 1180px; }
+.riddle-instructions { max-width: 760px; line-height: 1.65; white-space: pre-line; }
+.riddle-legend { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: #54605a; font-size: 13px; margin-bottom: 24px; }
+.riddle-legend strong { color: #19513f; }
+.legend-out { color: #884335; }
+.riddle-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 20px; align-items: start; }
+.riddle-card { padding: 22px; background: #fffdf7; border: 1px solid #dddccf; border-radius: 16px; }
+.riddle-card-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 16px; }
+.riddle-card-heading h2 { margin: 0; font-size: 25px; }
+.riddle-card-heading > span { color: #647269; font-size: 13px; white-space: nowrap; }
+.riddle-clues { display: grid; gap: 10px; }
+.riddle-clue-row { display: grid; grid-template-columns: minmax(0, 1fr) 42px; gap: 14px; align-items: center; border-bottom: 1px solid #eeeade; padding-bottom: 10px; }
+.riddle-clue-text, .riddle-whole { font-size: 15px; line-height: 2.5; }
+.riddle-helper-word { display: inline-flex; white-space: nowrap; vertical-align: middle; gap: 2px; margin: 2px 0; }
+.helper-letter { position: relative; display: inline-grid; place-items: center; width: 25px; height: 34px; padding: 0 0 4px; border: 1px solid #c9cfc3; border-radius: 5px; background: #f5f3e9; color: #243e35; font-weight: 700; font-size: 15px; touch-action: manipulation; }
+.helper-mark { position: absolute; right: 1px; bottom: -1px; font-size: 11px; line-height: 12px; }
+.helper-in { background: #d6ead8; border: 2px solid #347150; color: #16422d; }
+.helper-out { background: #f5e3dc; border-color: #b97b68; color: #7c3e2c; text-decoration: line-through; }
+.helper-letter:focus-visible, .riddle-answer-box:focus-visible { outline: 3px solid #b87732; outline-offset: 2px; }
+.riddle-answer-box { caret-color: transparent; width: 42px; height: 42px; min-width: 0; padding: 0; border: 2px solid #637f6c; border-radius: 4px; background: white; color: #193f39; text-align: center; font-size: 23px; font-weight: 700; text-transform: uppercase; }
+.riddle-answer-box:disabled { background: #e8e9e1; color: #687267; }
+.riddle-whole { white-space: pre-line; margin-bottom: 0; }
+.riddle-locked { color: #7b827c; font-style: italic; }
+.riddle-connection { margin-top: 24px; padding: 24px; background: #e9eee3; border-radius: 16px; }
+.riddle-connection h2 { font-size: 25px; max-width: 700px; margin: 10px 0; line-height: 1.3; }
+.connection-lengths { font-size: 13px; color: #54605a; }
+.connection-words { display: flex; flex-wrap: wrap; gap: 14px; }
+.connection-word { display: flex; gap: 3px; max-width: 100%; }
+.connection-word .riddle-answer-box { width: clamp(16px, 4.9vw, 34px); height: clamp(30px, 7vw, 40px); font-size: clamp(16px, 4vw, 23px); }
+@media (max-width: 620px) {
+  .riddle-area { padding-bottom: 28px; }
+  .riddle-card { padding: 14px 10px; }
+  .riddle-cards { gap: 14px; }
+  .riddle-clue-row { grid-template-columns: minmax(0, 1fr) 36px; gap: 7px; }
+  .riddle-clue-text, .riddle-whole { font-size: 14px; }
+  .riddle-clue-row .riddle-answer-box { width: 36px; height: 40px; }
+  .helper-letter { width: 22px; height: 34px; font-size: 14px; }
+  .riddle-helper-word { gap: 1px; }
+  .riddle-connection { padding: 16px 10px; }
+  .connection-word { gap: 2px; }
+}
+
+.riddle-answer-box, .helper-letter, .riddle-keyboard button {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+@media (max-width: 620px), (pointer: coarse) {
+  .riddle-area { padding-bottom: 175px; }
+  .riddle-answer-box { scroll-margin-bottom: 175px; }
+  .riddle-keyboard { display: grid; gap: 4px; position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; padding: 8px 6px calc(8px + env(safe-area-inset-bottom)); background: #e8ede7; box-shadow: 0 -4px 18px #193f3926; }
+  .riddle-keyboard .keyboard-row { display: flex; justify-content: center; gap: 3px; }
+  .riddle-keyboard button { flex: 1; min-width: 0; max-width: 44px; height: 38px; padding: 0; border: 1px solid #b8c8bc; border-radius: 5px; background: #fffefa; color: #193f39; font-size: 16px; font-weight: 700; }
+  .riddle-keyboard .keyboard-special { flex: 1.4; max-width: 58px; background: #d2ddd3; }
+}
+.play-cell.story-highlight { background: #f5cf75; box-shadow: inset 0 0 0 2px #96701d; }
+.play-cell.story-highlight.active { background: #d8d38b; }
+.play-cell.story-highlight:focus-within { box-shadow: inset 0 0 0 3px #193f39; }
+.story-text { line-height: 1.9; min-width: 0; }
+.story-sentence { margin: 0 0 12px; padding: 4px 8px; border-left: 3px solid transparent; }
+.story-sentence.selected { border-color: #547b60; background: #edf3e9; }
+.story-blank { display: inline-flex; gap: 4px; align-items: baseline; padding: 2px 4px; margin: 0 3px; border: 0; border-bottom: 2px solid #607a65; background: transparent; color: #193f39; cursor: pointer; }
+.story-blank span { font-family: monospace; letter-spacing: .12em; }
+.story-blank small { font-size: 10px; }
+.story-blank.selected { background: #f5cf75; }
+.selected-clue .story-sentence { margin: 0; padding: 0 4px; }
+.story-characters { padding: 12px 0; }
+.story-characters h2 { font-size: 18px; }
+.story-characters p { line-height: 1.5; }
+.story-tiles { display: flex; gap: 4px; flex-wrap: wrap; margin: 10px 0; }
+.story-tile { width: clamp(25px, 6.5vw, 38px); height: 40px; padding: 0; border: 2px solid #96701d; border-radius: 3px; background: #f5cf75; color: #193f39; font-weight: 700; font-size: 20px; cursor: pointer; }
+.story-tile:disabled { cursor: default; opacity: .55; }
+.story-names { display: flex; flex-wrap: wrap; gap: 16px; }
+.story-names .story-tile { background: #fffefa; }
+.story-names .story-tile:disabled { opacity: 1; }
+.play-cell.check-error, .play-cell.check-error:focus-within, .riddle-answer-box.check-error { box-shadow: inset 0 0 0 3px #b3261e; background-color: #ffe5e2; }
+.riddle-clue-row.check-clue-error { border-left: 3px solid #b3261e; background-color: #fff0ee; }

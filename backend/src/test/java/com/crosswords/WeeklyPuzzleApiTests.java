@@ -37,9 +37,10 @@ class WeeklyPuzzleApiTests {
         Files.writeString(file, """
                 {"id":"c464ad50-0cbc-4db7-a11d-f7c568034f50", "type":"crossword",
                  "slug":"weekly-test", "title":"Weekly Test", "weeklyDates":["2031-05-02"],
+                 "note":"Fill in the grid like a regular crossword.",
                  "archiveClues":{"across":[1],"down":[2]},
                  "grid":["...",".#.","..."], "solution":["CAT","A#O","TEN"],
-                 "clues":{"across":{"1":"First","3":"Second"},
+                 "clues":{"note":"All answers are from NIV","across":{"1":"First","3":"Second"},
                           "down":{"1":"First down","2":"Second down"}}}
                 """);
         importer.importFile(file);
@@ -53,6 +54,8 @@ class WeeklyPuzzleApiTests {
         mvc.perform(get("/api/weekly/2031-05-02"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.access").value("FULL"))
+                .andExpect(jsonPath("$.note").value("Fill in the grid like a regular crossword."))
+                .andExpect(jsonPath("$.clues.note").value("All answers are from NIV"))
                 .andExpect(jsonPath("$.clues.across['1']").value("First"))
                 .andExpect(jsonPath("$.solution").doesNotExist());
         mvc.perform(post("/api/weekly/2031-05-02/check")
@@ -71,6 +74,8 @@ class WeeklyPuzzleApiTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.access").value("PREVIEW"))
                 .andExpect(jsonPath("$.grid[0]").value("..."))
+                .andExpect(jsonPath("$.note").value("Fill in the grid like a regular crossword."))
+                .andExpect(jsonPath("$.clues.note").value("All answers are from NIV"))
                 .andExpect(jsonPath("$.clues.across['1']").value("First"))
                 .andExpect(jsonPath("$.clues.across['3']").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.clues.down['1']").value(org.hamcrest.Matchers.nullValue()))
@@ -80,6 +85,33 @@ class WeeklyPuzzleApiTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"rows\":[\"CAT\",\"A#O\",\"TEN\"]}"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void notesAreOptionalAndMustBeStrings(@TempDir Path directory) throws Exception {
+        Path file = directory.resolve("notes-test.json");
+        String definition = """
+                {"id":"32113afd-885c-4e51-beb3-4a774734cf43", "type":"crossword",
+                 "slug":"notes-test", "title":"Notes Test", "weeklyDates":["2033-05-02"],
+                 "grid":["..",".."],
+                 "clues":{"across":{"1":"First","3":"Second"},
+                          "down":{"1":"First down","2":"Second down"}}}
+                """;
+        Files.writeString(file, definition);
+        importer.importFile(file);
+        for (String instant : java.util.List.of("2033-05-02T12:00:00Z", "2033-06-02T12:00:00Z")) {
+            mvcAt(instant).perform(get("/api/weekly/2033-05-02"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.note").doesNotExist())
+                    .andExpect(jsonPath("$.clues.note").doesNotExist());
+        }
+        for (String invalid : java.util.List.of("null", "123", "[]", "{}")) {
+            for (String key : java.util.List.of("\"grid\":", "\"across\":")) {
+                Files.writeString(file, definition.replace(key, "\"note\":" + invalid + "," + key));
+                org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                        () -> importer.importFile(file));
+            }
+        }
     }
 
     @Test

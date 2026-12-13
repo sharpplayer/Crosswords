@@ -72,10 +72,18 @@ public class WeeklyPuzzleController {
                 WHERE w.starts_on = ?
                 """, (result, row) -> {
                     JsonNode definition = mapper.readTree(result.getString("definition"));
+                    if ("riddle".equals(result.getString("type"))) {
+                        Map<String, Object> response = new HashMap<>(Map.of(
+                                "appearanceDate", date, "puzzleId", result.getObject("id"),
+                                "type", "riddle", "slug", result.getString("slug"),
+                                "title", result.getString("title"), "access", archived ? "PREVIEW" : "FULL"));
+                        response.putAll(RiddleDefinition.publicFields(definition, archived));
+                        return response;
+                    }
                     Object visibleClues = archived
                             ? archivedClues(definition.path("clues"), definition.path("archiveClues"))
                             : definition.path("clues");
-                    return Map.<String, Object>of(
+                    Map<String, Object> response = new HashMap<>(Map.<String, Object>of(
                             "appearanceDate", date,
                             "puzzleId", result.getObject("id"),
                             "type", result.getString("type"),
@@ -83,7 +91,14 @@ public class WeeklyPuzzleController {
                             "title", result.getString("title"),
                             "access", archived ? "PREVIEW" : "FULL",
                             "grid", definition.path("grid"),
-                            "clues", visibleClues);
+                            "clues", visibleClues));
+                    if (definition.has("note")) {
+                        response.put("note", definition.path("note").asText());
+                    }
+                    if ("story".equals(result.getString("type"))) {
+                        response.putAll(StoryDefinition.publicFields(definition, archived));
+                    }
+                    return response;
                 }, date);
         if (puzzles.isEmpty()) {
             return ResponseEntity.notFound().build();
@@ -92,7 +107,7 @@ public class WeeklyPuzzleController {
     }
 
     @PostMapping("/api/weekly/{date}/check")
-    ResponseEntity<Map<String, Boolean>> checkWeekly(
+    ResponseEntity<Map<String, Object>> checkWeekly(
             @PathVariable LocalDate date, @RequestBody CheckRequest request) throws IOException {
         if (date.isAfter(today()) || date.isBefore(today().minusDays(27))) {
             return ResponseEntity.notFound().build();
@@ -106,15 +121,20 @@ public class WeeklyPuzzleController {
         if (solutions.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
-        JsonNode solution = mapper.readTree(solutions.get(0)).path("solution");
+        JsonNode definition = mapper.readTree(solutions.get(0));
+        if ("riddle".equals(definition.path("type").asText())) {
+            return RiddleDefinition.check(definition, request.answers(), request.linkAnswer());
+        }
+        JsonNode solution = definition.path("solution");
         if (!solution.isArray()) {
             return ResponseEntity.status(HttpStatus.CONFLICT).build();
         }
         if (request.rows() == null || request.rows().size() != solution.size()) {
             return ResponseEntity.badRequest().build();
         }
-        boolean complete = true;
-        boolean correct = true;
+        StringBuilder expectedLetters = new StringBuilder();
+        StringBuilder enteredLetters = new StringBuilder();
+        List<String> positions = new java.util.ArrayList<>();
         for (int row = 0; row < solution.size(); row++) {
             String expected = solution.get(row).asText();
             String entered = request.rows().get(row);
@@ -128,15 +148,34 @@ public class WeeklyPuzzleController {
                 if (answer == '#' && letter != '#') {
                     return ResponseEntity.badRequest().build();
                 }
-                if (answer != '#' && letter == '.') {
-                    complete = false;
-                    correct = false;
-                } else if (answer != letter) {
-                    correct = false;
+                if (answer != '#') {
+                    if (letter == '#') {
+                        return ResponseEntity.badRequest().build();
+                    }
+                    expectedLetters.append(answer);
+                    enteredLetters.append(letter);
+                    positions.add(row + "-" + column);
                 }
             }
         }
-        return ResponseEntity.ok(Map.of("complete", complete, "correct", correct));
+        List<CheckFeedback.Item> feedback = new java.util.ArrayList<>();
+        feedback.add(CheckFeedback.letters("grid", "Grid", expectedLetters.toString(), enteredLetters.toString(), positions));
+        if ("story".equals(definition.path("type").asText())) {
+            boolean complete = StoryDefinition.answersComplete(definition, request.answers());
+            boolean correct = StoryDefinition.answersCorrect(definition, request.answers());
+            int missing = 0;
+            for (int i = 0; i < definition.path("characterAnswers").size(); i++) {
+                int length = definition.path("characterAnswers").get(i).asText().length();
+                String entered = request.answers() != null && i < request.answers().size() && request.answers().get(i) != null
+                        ? request.answers().get(i) : "";
+                missing += Math.max(0, length - (int) entered.chars().filter(Character::isLetter).count());
+            }
+            feedback.add(new CheckFeedback.Item("characters", !complete ? "incomplete" : correct ? "correct" : "incorrect",
+                    !complete ? (missing > 0 ? "Place the remaining " + missing + (missing == 1 ? " letter." : " letters.")
+                            : "Complete the character names in the spaces provided.")
+                            : correct ? "The character names are correct." : "The letters are all placed. Try rearranging the names.", List.of()));
+        }
+        return ResponseEntity.ok(CheckFeedback.response(feedback));
     }
 
     private LocalDate today() {
@@ -145,6 +184,9 @@ public class WeeklyPuzzleController {
 
     private static Map<String, Object> archivedClues(JsonNode clues, JsonNode selected) {
         Map<String, Object> result = new HashMap<>();
+        if (clues.has("note")) {
+            result.put("note", clues.path("note").asText());
+        }
         for (String direction : List.of("across", "down")) {
             Set<String> available = new HashSet<>();
             JsonNode selectedNumbers = selected.path(direction);
@@ -160,7 +202,7 @@ public class WeeklyPuzzleController {
         return result;
     }
 
-    record CheckRequest(List<String> rows) {
+    record CheckRequest(List<String> rows, List<String> answers, String linkAnswer) {
     }
 
     record WeeklyAppearance(LocalDate appearanceDate, UUID puzzleId, String title,

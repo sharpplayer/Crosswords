@@ -6,6 +6,11 @@
 .vscode/
 .env
 **/.env
+.mobile-codex-session.json
+__pycache__/
 /backend/puzzles/
 /puzzles/
 
+.mobile-codex-uploads/
+
+.backend-runtime/

@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   server: {
+    allowedHosts: process.env.TAILSCALE_HOST ? [process.env.TAILSCALE_HOST] : [],
     proxy: {
       '/api': process.env.BACKEND_URL || 'http://localhost:8080',
       '/oauth2': process.env.BACKEND_URL || 'http://localhost:8080',

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Crossword from './Crossword'
+import Riddle from './Riddle'
 
 export default function App() {
   const [isOpen, setIsOpen] = useState(false)
@@ -139,10 +140,10 @@ export default function App() {
   return (
     <div className="site-shell">
       <header className="site-header">
-        <a className="brand" href="/" aria-label="Crosswords home">
+        <div className="brand">
           <span className="brand-mark" aria-hidden="true">✣</span>
           <span>{weeklyPuzzle?.title || 'Crosswords'}</span>
-        </a>
+        </div>
         <button className="login-button" type="button" onClick={() => setIsOpen(true)}>
           {account ? account.name || account.email || 'Account' : 'Log in / Register'}
         </button>
@@ -159,7 +160,9 @@ export default function App() {
           {message && <p className="status-message" role="status">{message}</p>}
         </main>
       ) : <main>
-        {weeklyPuzzle ? <Crossword key={weeklyPuzzle.appearanceDate} puzzle={weeklyPuzzle} onSignIn={() => setIsOpen(true)} /> : (
+        {weeklyPuzzle ? (weeklyPuzzle.type === 'riddle'
+          ? <Riddle key={weeklyPuzzle.appearanceDate} puzzle={weeklyPuzzle} onSignIn={() => setIsOpen(true)} />
+          : <Crossword key={weeklyPuzzle.appearanceDate} puzzle={weeklyPuzzle} onSignIn={() => setIsOpen(true)} />) : (
           <section className="weekly-empty">
             <p className="eyebrow">Weekly crossword</p>
             <h1>{weeklyError || 'Loading this week’s puzzle…'}</h1>

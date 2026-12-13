@@ -69,7 +69,8 @@ public class CrosswordImportService {
         }
         String id = requiredText(root, "id");
         UUID puzzleId = UUID.fromString(id);
-        if (!"crossword".equals(requiredText(root, "type"))) {
+        String type = requiredText(root, "type");
+        if (!Set.of("crossword", "riddle", "story").contains(type)) {
             throw new IllegalArgumentException("Unsupported puzzle type");
         }
         String slug = requiredText(root, "slug");
@@ -80,6 +81,67 @@ public class CrosswordImportService {
         if (title.length() > 240) {
             throw new IllegalArgumentException("Title is too long");
         }
+        validateNote(root, "note");
+        if ("riddle".equals(type)) {
+            RiddleDefinition.validate(root);
+        } else {
+            validateCrossword(root);
+            if ("story".equals(type)) {
+                StoryDefinition.validate(root);
+            }
+        }
+        List<LocalDate> weeklyDates = new ArrayList<>();
+        JsonNode dates = root.path("weeklyDates");
+        if (!dates.isMissingNode()) {
+            if (!dates.isArray()) {
+                throw new IllegalArgumentException("weeklyDates must be an array");
+            }
+            for (JsonNode date : dates) {
+                if (!date.isTextual()) {
+                    throw new IllegalArgumentException("weeklyDates must contain ISO dates");
+                }
+                try {
+                    weeklyDates.add(LocalDate.parse(date.asText()));
+                } catch (DateTimeParseException exception) {
+                    throw new IllegalArgumentException("Invalid weekly date: " + date.asText(), exception);
+                }
+            }
+            if (new HashSet<>(weeklyDates).size() != weeklyDates.size()) {
+                throw new IllegalArgumentException("Duplicate weekly date");
+            }
+        }
+        String json = mapper.writeValueAsString(root);
+        String source = file.getFileName().toString();
+        Instant now = clock.instant();
+        int updated = jdbc.update("""
+                UPDATE crossword_puzzles
+                SET type = ?, slug = ?, title = ?, definition = ?, source_file = ?, updated_at = ?
+                WHERE id = ? AND (definition <> ? OR source_file <> ?)
+                """, type, slug, title, json, source, Timestamp.from(now), puzzleId, json, source);
+        if (updated == 0) {
+            Integer count = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM crossword_puzzles WHERE id = ?", Integer.class, puzzleId);
+            if (count == 0) {
+                jdbc.update("""
+                        INSERT INTO crossword_puzzles (id, type, slug, title, definition, source_file, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """, puzzleId, type, slug, title, json, source, Timestamp.from(now));
+            }
+        }
+        for (LocalDate date : weeklyDates) {
+            Integer count = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM weekly_appearances WHERE starts_on = ? AND puzzle_id = ?",
+                    Integer.class, date, puzzleId);
+            if (count == 0) {
+                jdbc.update("INSERT INTO weekly_appearances (starts_on, puzzle_id) VALUES (?, ?)",
+                        date, puzzleId);
+            }
+        }
+        log.info("Imported crossword puzzle {} from {}", slug, source);
+    }
+
+    private static void validateCrossword(JsonNode root) {
+        validateNote(root.path("clues"), "note");
         JsonNode grid = root.path("grid");
         if (!grid.isArray() || grid.isEmpty()) {
             throw new IllegalArgumentException("Grid must be a nonempty array of rows");
@@ -152,54 +214,13 @@ public class CrosswordImportService {
             validateArchiveClues(archiveClues.path("across"), across, "across");
             validateArchiveClues(archiveClues.path("down"), down, "down");
         }
-        List<LocalDate> weeklyDates = new ArrayList<>();
-        JsonNode dates = root.path("weeklyDates");
-        if (!dates.isMissingNode()) {
-            if (!dates.isArray()) {
-                throw new IllegalArgumentException("weeklyDates must be an array");
-            }
-            for (JsonNode date : dates) {
-                if (!date.isTextual()) {
-                    throw new IllegalArgumentException("weeklyDates must contain ISO dates");
-                }
-                try {
-                    weeklyDates.add(LocalDate.parse(date.asText()));
-                } catch (DateTimeParseException exception) {
-                    throw new IllegalArgumentException("Invalid weekly date: " + date.asText(), exception);
-                }
-            }
-            if (new HashSet<>(weeklyDates).size() != weeklyDates.size()) {
-                throw new IllegalArgumentException("Duplicate weekly date");
-            }
+    }
+
+    private static void validateNote(JsonNode object, String field) {
+        JsonNode note = object.path(field);
+        if (!note.isMissingNode() && !note.isTextual()) {
+            throw new IllegalArgumentException("Note must be a string");
         }
-        String json = mapper.writeValueAsString(root);
-        String source = file.getFileName().toString();
-        Instant now = clock.instant();
-        int updated = jdbc.update("""
-                UPDATE crossword_puzzles
-                SET type = ?, slug = ?, title = ?, definition = ?, source_file = ?, updated_at = ?
-                WHERE id = ? AND (definition <> ? OR source_file <> ?)
-                """, "crossword", slug, title, json, source, Timestamp.from(now), puzzleId, json, source);
-        if (updated == 0) {
-            Integer count = jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM crossword_puzzles WHERE id = ?", Integer.class, puzzleId);
-            if (count == 0) {
-                jdbc.update("""
-                        INSERT INTO crossword_puzzles (id, type, slug, title, definition, source_file, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)
-                        """, puzzleId, "crossword", slug, title, json, source, Timestamp.from(now));
-            }
-        }
-        for (LocalDate date : weeklyDates) {
-            Integer count = jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM weekly_appearances WHERE starts_on = ? AND puzzle_id = ?",
-                    Integer.class, date, puzzleId);
-            if (count == 0) {
-                jdbc.update("INSERT INTO weekly_appearances (starts_on, puzzle_id) VALUES (?, ?)",
-                        date, puzzleId);
-            }
-        }
-        log.info("Imported crossword {} from {}", slug, source);
     }
 
     private static String requiredText(JsonNode root, String field) {

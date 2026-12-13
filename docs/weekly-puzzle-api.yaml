@@ -5,8 +5,8 @@ info:
 paths:
   /api/weekly/{date}:
     get:
-      summary: Playable weekly crossword
-      description: Returns the grid and all clues during the first 28 days. Older appearances retain the grid and only the clues selected for public archive access; other clue values are null. Never returns the solution.
+      summary: Playable weekly puzzle
+      description: Returns the grid and all clues during the first 28 days. Older appearances retain the grid and only the clues selected for public archive access; other clue values are null. Riddles instead return clues, answer lengths, and an optional link prompt with word lengths; archived riddle clues not selected in archiveClues are null. Never returns solutions or answers.
       parameters:
         - in: path
           name: date
@@ -19,28 +19,59 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [appearanceDate, puzzleId, type, slug, title, access, grid, clues]
+                required: [appearanceDate, puzzleId, type, slug, title, access]
                 properties:
                   appearanceDate: {type: string, format: date}
                   puzzleId: {type: string, format: uuid}
-                  type: {type: string, example: crossword}
+                  type: {type: string, enum: [crossword, riddle, story]}
                   slug: {type: string}
                   title: {type: string}
+                  note: {type: string, description: Optional plain-text puzzle instructions; line breaks are preserved. Visible in full and preview access.}
                   access: {type: string, enum: [FULL, PREVIEW]}
+                  riddles:
+                    type: array
+                    description: Present for type riddle; private answers are never returned.
+                    items:
+                      type: object
+                      required: [id, clues, wholeClue, answerLength]
+                      properties:
+                        id: {type: string}
+                        clues: {type: array, items: {type: string, nullable: true}}
+                        wholeClue: {type: string}
+                        answerLength: {type: integer, minimum: 1}
+                  link:
+                    type: object
+                    description: Optional connection for a riddle puzzle.
+                    required: [prompt, wordLengths]
+                    properties:
+                      prompt: {type: string}
+                      wordLengths: {type: array, items: {type: integer, minimum: 1}}
                   grid:
                     type: array
                     items: {type: string}
+                  story:
+                    type: array
+                    description: Story sentences containing entry references; empty in archived previews.
+                    items: {type: string}
+                  highlightedCells:
+                    type: array
+                    description: Zero-based row-column keys for extracted letters.
+                    items: {type: string}
+                  characterLengths:
+                    type: array
+                    items: {type: integer, minimum: 1}
                   clues:
                     type: object
                     properties:
+                      note: {type: string, description: Optional plain-text guidance above all clues; visible in full and preview access.}
                       across: {type: object, additionalProperties: {type: string, nullable: true}}
                       down: {type: object, additionalProperties: {type: string, nullable: true}}
         '404':
           description: Appearance missing or future
   /api/weekly/{date}/check:
     post:
-      summary: Check a completed weekly crossword
-      description: Checks entries without returning the solution or identifying incorrect cells.
+      summary: Check a completed weekly puzzle
+      description: Checks entries without returning solutions. Send rows for crosswords, or ordered answers and optional linkAnswer for riddles. All riddle answers and the connection when present must be filled and correct; helper marks are not required. Riddle comparisons ignore case and whitespace; dots represent empty boxes.
       parameters:
         - in: path
           name: date
@@ -52,8 +83,12 @@ paths:
           application/json:
             schema:
               type: object
-              required: [rows]
               properties:
+                answers:
+                  type: array
+                  description: Riddle answers in definition order, or story character names alongside grid rows. Story completion requires both stages.
+                  items: {type: string}
+                linkAnswer: {type: string, description: Connection answer when the riddle defines a link.}
                 rows:
                   type: array
                   items: {type: string}
@@ -64,12 +99,27 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [complete, correct]
+                required: [complete, correct, status, feedback]
                 properties:
                   complete: {type: boolean}
                   correct: {type: boolean}
+                  status: {type: string, enum: [incomplete, incorrect, correct]}
+                  feedback:
+                    type: array
+                    description: Each part is checked independently. Incomplete parts report missing squares without flagging mistakes. No answers or replacement letters are returned.
+                    items:
+                      type: object
+                      required: [part, status, message, targets]
+                      properties:
+                        part: {type: string, description: 'grid, characters, connection, or riddle:<id>'}
+                        status: {type: string, enum: [incomplete, incorrect, correct]}
+                        message: {type: string}
+                        targets:
+                          type: array
+                          description: Incorrect grid row-column keys or zero-based riddle letter indexes as strings. Always empty for characters and connection, and for incomplete parts.
+                          items: {type: string}
         '400':
-          description: Entries do not match the grid dimensions or blocks
+          description: Malformed entries, wrong answer count, invalid characters, or invalid dimensions
         '404':
           description: Appearance missing, future, or older than 28 days
         '409':
@@ -90,7 +140,7 @@ paths:
                   appearanceDate: {type: string, format: date}
                   puzzleId: {type: string, format: uuid}
                   title: {type: string}
-                  type: {type: string, example: crossword}
+                  type: {type: string, enum: [crossword, riddle, story]}
                   slug: {type: string}
                   url: {type: string, example: /weekly/2026-12-11}
         '404':

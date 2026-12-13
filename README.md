@@ -1,5 +1,21 @@
 # Crosswords
 
+## Mobile Codex control
+
+`tools/mobile_codex.py` runs a small mobile-friendly page that sends instructions to the Codex CLI in this repository. It keeps one Codex session ID locally, so later prompts continue the same conversation. This is a CLI session for this project; it does not inject a message into this desktop chat. The CLI starts without user plugin configuration, so unrelated MCP connections cannot interrupt mobile tasks.
+
+Install and sign in to the Codex CLI on this computer first. Then, in PowerShell from the repository root:
+
+```powershell
+.\tools\start-mobile-codex.ps1
+```
+
+The script prints a 16-character token without easily confused characters. The page asks for it and keeps it only in that browser tab's session storage. To choose a token yourself, use `-Token 'your-16-character-token'`. By default the server listens at `http://127.0.0.1:8765` for local testing. To reach it from your phone over your private network, start with `.\tools\start-mobile-codex.ps1 -HostAddress <your-computer-private-network-IP>` and open `http://<your-computer-private-network-IP>:8765` on the phone. Do not forward this port directly to the public internet: plain HTTP exposes the token to anyone on the network path. The endpoint grants the authenticated caller the ability to ask Codex to modify this repository. It accepts one job at a time and shows the final answer when it finishes. The React dev server must be running separately for changes to appear in your preview.
+
+Use **Attachments** to select multiple files before sending an instruction (up to 10 files and 20 MiB total per message). Files can also be sent without an instruction. Uploads are saved under the Git-ignored `.mobile-codex-uploads/` directory and their local paths are passed to Codex so it can read them. They remain on disk for follow-up turns and server restarts; delete that directory manually when the files are no longer needed.
+
+Use **New conversation** to start fresh. This clears the saved session, but keeps project files and uploaded files.
+
 Spring Boot and React crossword site with private JSON puzzle import and a playable weekly crossword.
 
 ## Private crossword imports
@@ -25,11 +41,21 @@ Each file needs a stable UUID `id`, a `type` (currently `crossword`), a unique l
 }
 ```
 
+Optional `note` at the puzzle root supplies puzzle instructions before the UI advice. Optional `clues.note` supplies guidance above the Across/Down lists. Both are plain-text strings, support line breaks (`\n` in JSON), and remain visible in archived previews. Omit them or use an empty string when no guidance is needed. For example, use `"note": "Fill in the grid like a regular crossword."` at the root and `"note": "All answers are from NIV"` inside `clues`.
+
 Imports update existing records by ID when the JSON changes. Invalid files are skipped and logged, leaving the last valid database version intact. Removing a file does not delete its database record. The attached crossword has been entered locally as `backend/puzzles/crossword-1.json`; that file is ignored by Git and now includes its completed grid.
 
 `weeklyDates` publishes appearances separately from the puzzle definition. The first crossword is scheduled for 11 December 2026. Each date is unique across puzzles and gives a stable `/weekly/{date}` URL, so a puzzle can return in another week with separate progress later. Removing a date from JSON does not erase a published appearance; an existing date cannot be assigned to a different puzzle by another file. `GET /api/featured/weekly` returns the latest appearance started in the past seven days, using `Europe/London` by default (`WEEKLY_ZONE` changes this). Its response contains the appearance date, puzzle ID, title, type, slug, and weekly URL, but no clues or solution. See `docs/weekly-puzzle-api.yaml` for the response contract.
 
 The frontend calculates the printed numbers from `grid`: scan cells left to right, top to bottom; number a white cell when it starts a horizontal or vertical answer of at least two cells. The same number belongs to both directions when both start at that cell. The importer also uses this rule to check clue numbers. The home page loads the current weekly appearance and its playable grid and clues. Entries are saved in browser storage under the appearance date. The server checks a completed grid without sending the solution to the browser. After 28 days, the API still sends the grid but only the clue text listed in `archiveClues`; other clue values are null. The frontend shows those clues as locked and links to the latest weekly puzzle. Sign-in remains available, but account-backed progress syncing and subscriptions are not implemented yet.
+
+## Riddle puzzles
+
+The importer also supports `type: "riddle"`, with one or more letter riddles and an optional connection. See [the riddle format](docs/riddle-puzzles.md) for definitions, helper marks, completion rules, and archive behavior.
+
+## Story puzzles
+
+`type: "story"` combines the crossword grid with selectable blanks inside story sentences and highlighted letters to arrange into character names. See [the story format](docs/story-puzzles.md). The local schedule is Christmas Story on 13 December 2026, the riddle on 6 December, and the original crossword on 29 November.
 
 ## Planned puzzle model
 
@@ -101,3 +127,13 @@ From `frontend`, run `npm install` followed by `npm run dev`. Vite serves the ap
 
 - Backend: `./gradlew test build`
 - Frontend: `npm run build`
+
+## Unattended backend restart (Windows)
+
+Run `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\restart-backend.ps1` from the repository root, or ask mobile Codex to run it after backend changes. Java 21+, the configured database, and the backend environment must be available. On the first run, stop any backend launched manually or from your IDE; the script refuses to kill an untracked process occupying the port.
+
+The script runs Gradle tests and builds the executable JAR before stopping the existing managed backend. It launches Java in a hidden background process from `backend`, preserving the normal `.env` and puzzle-directory behavior. It verifies that the new process owns the port and that `/api/account/providers` responds successfully. Use `-Port 8080` and `-StartupTimeoutSeconds 90` to override the defaults. This probe verifies HTTP startup, not every database or application operation.
+
+Process identity, versioned JARs, and logs are stored in the Git-ignored `.backend-runtime` directory. Concurrent restarts are rejected. If startup fails, the previous JAR is restarted when available, and the script still reports failure. Database migrations are not rolled back; incompatible schema changes can prevent recovery. Releases and logs are retained for diagnosis and require occasional manual cleanup while the backend is stopped.
+
+The background process can outlive the script on Windows, but this is not a Windows service: it does not provide restart after crashes, sign-out, or reboot. The host must remain awake. Codex permissions or process cleanup imposed by its execution host may also prevent a persistent launch; verify the first restart through the mobile runner before relying on unattended operation. A Windows service or persistent supervisor can be added if those guarantees are needed.
