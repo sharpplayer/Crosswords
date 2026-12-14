@@ -6,6 +6,7 @@ import binascii
 import hmac
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -85,7 +86,27 @@ def save_attachments(job_id, prompt, attachments):
     )
 
 
-def run_job(job_id, prompt, codex):
+def available_models():
+    codex_home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    try:
+        cache = json.loads((codex_home / "models_cache.json").read_text(encoding="utf-8"))
+        return [
+            {"id": model["slug"], "name": model.get("display_name") or model["slug"]}
+            for model in cache.get("models", [])
+            if isinstance(model, dict) and isinstance(model.get("slug"), str)
+        ]
+    except (OSError, ValueError, TypeError, AttributeError, KeyError):
+        return []
+
+
+def parse_model(payload):
+    model = payload.get("model", "")
+    if not isinstance(model, str) or (model and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}", model)):
+        raise ValueError("Enter a valid model ID (at most 128 characters)")
+    return model
+
+
+def run_job(job_id, prompt, codex, model=""):
     global active_job
     with lock:
         session_id = None
@@ -99,6 +120,9 @@ def run_job(job_id, prompt, codex):
         command = [codex, "exec", "--ignore-user-config", "--approve-for-me", "-C", str(ROOT), "resume", "--json", session_id, "-"]
     else:
         command = [codex, "exec", "--ignore-user-config", "--approve-for-me", "--json", "-C", str(ROOT), "-"]
+
+    if model:
+        command[2:2] = ["--model", model]
 
     try:
         answer = ""
@@ -176,12 +200,16 @@ def run_job(job_id, prompt, codex):
 HTML = """<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Crosswords Codex</title><style>
 body{font:16px system-ui;max-width:42rem;margin:2rem auto;padding:0 1rem;line-height:1.5}
-input,textarea,button{font:inherit;box-sizing:border-box;width:100%;padding:.7rem;margin:.4rem 0}
+input,textarea,select,button{font:inherit;box-sizing:border-box;width:100%;padding:.7rem;margin:.4rem 0}
 textarea{min-height:10rem}button{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#model-label{display:block;margin-top:1rem}
 </style><h1>Crosswords Codex</h1>
 <p>Tasks run in the Crosswords repository. Keep this page open to see the answer.</p>
 <label>Access token<input id="token" type="password" autocomplete="off"></label>
 <label><input id="show-token" type="checkbox" style="width:auto"> Show password</label>
+<label id="model-label">Model<select id="model"><option value="">Codex default</option><option value="custom">Custom model…</option></select></label>
+<label id="custom-model-label" hidden>Model ID<input id="custom-model" placeholder="e.g. gpt-6-astra" maxlength="128"></label>
+<p>Default lets Codex choose; an existing conversation may keep its previous model.</p>
 <label>Instruction<textarea id="prompt" placeholder="Change the React UI…"></textarea></label>
 <label>Attachments<input id="files" type="file" multiple></label>
 <p>Up to 10 files, 20 MiB total per message.</p>
@@ -194,8 +222,31 @@ const token=document.querySelector('#token'),prompt=document.querySelector('#pro
 const status=document.querySelector('#status'),send=document.querySelector('#send');
 const newConversation=document.querySelector('#new-conversation');
 const files=document.querySelector('#files');
+const model=document.querySelector('#model'),customModel=document.querySelector('#custom-model');
+const customModelLabel=document.querySelector('#custom-model-label');
+const savedModel=localStorage.getItem('mobile-codex-model')||'';
+function updateModelField(){customModelLabel.hidden=model.value!=='custom';}
+if(savedModel){model.value='custom';customModel.value=savedModel;}
+updateModelField();
+model.onchange=updateModelField;
+async function loadModels(){
+  const data=await api('/api/models');
+  for(const item of data.models){
+    if(!Array.from(model.options).some(option=>option.value===item.id)){
+      const option=document.createElement('option');
+      option.value=item.id;
+      option.textContent=item.name===item.id?item.id:item.name+' ('+item.id+')';
+      model.insertBefore(option,model.lastElementChild);
+    }
+  }
+  if(savedModel && model.value==='custom' && customModel.value===savedModel &&
+     Array.from(model.options).some(option=>option.value===savedModel)){
+    model.value=savedModel;updateModelField();
+  }
+}
 const jobKey='mobile-codex-job';
 function setBusy(busy){
+  model.disabled=busy;customModel.disabled=busy;
   send.disabled=busy;newConversation.disabled=busy;prompt.disabled=busy;files.disabled=busy;
 }
 token.value=sessionStorage.getItem('mobile-codex-token')||'';
@@ -236,7 +287,12 @@ async function resumeJob(){
   await pollJob(id);
   return true;
 }
+token.addEventListener('input',()=>{
+  clearTimeout(token.modelLoadTimer);
+  token.modelLoadTimer=setTimeout(()=>{loadModels().catch(()=>{});},300);
+});
 if(token.value){
+  loadModels().catch(()=>{});
   resumeJob().catch(error=>{status.textContent=error.message;setBusy(false);});
 }
 newConversation.onclick=async()=>{
@@ -260,12 +316,15 @@ send.onclick=async()=>{
   setBusy(true);status.textContent='Starting…';
   sessionStorage.setItem('mobile-codex-token',token.value);
   try {
+    const selectedModel=model.value==='custom'?customModel.value.trim():model.value;
+    if(model.value==='custom' && !selectedModel){throw Error('Enter a model ID');}
+    localStorage.setItem('mobile-codex-model',selectedModel);
     const selected=Array.from(files.files);
     if(selected.length>10 || selected.reduce((sum,file)=>sum+file.size,0)>20*1024*1024){
       throw Error('Attach at most 10 files totaling at most 20 MiB');
     }
     const attachments=await Promise.all(selected.map(readFile));
-    const {id}=await api('/api/jobs',{method:'POST',body:JSON.stringify({prompt:prompt.value,files:attachments})});
+    const {id}=await api('/api/jobs',{method:'POST',body:JSON.stringify({prompt:prompt.value,files:attachments,model:selectedModel})});
     await pollJob(id);
   } catch(error){
     if(error.message==='Codex is already working'){
@@ -307,6 +366,10 @@ def handler_for(token, codex):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+            elif path == "/api/models":
+                if not self.authorized():
+                    return
+                self.send_json(200, {"models": available_models()})
             elif path == "/api/jobs/active":
                 if not self.authorized():
                     return
@@ -348,6 +411,7 @@ def handler_for(token, codex):
                     raise ValueError("Request is empty or too large")
                 payload = json.loads(self.rfile.read(length))
                 prompt, attachments = parse_request(payload)
+                model = parse_model(payload)
             except (ValueError, KeyError, TypeError) as error:
                 self.send_json(400, {"error": str(error)})
                 return
@@ -363,7 +427,7 @@ def handler_for(token, codex):
                     return
                 active_job = job_id
                 jobs[job_id] = {"status": "running", "answer": ""}
-            threading.Thread(target=run_job, args=(job_id, prompt, codex), daemon=True).start()
+            threading.Thread(target=run_job, args=(job_id, prompt, codex, model), daemon=True).start()
             self.send_json(202, {"id": job_id})
 
     return Handler

@@ -39,7 +39,8 @@ class StoryApiTests {
         Files.writeString(file, STORY);
         importer.importFile(file);
         var mvc = MockMvcBuilders.standaloneSetup(new WeeklyPuzzleController(jdbc, mapper,
-                Clock.fixed(Instant.parse("2036-01-01T12:00:00Z"), ZoneOffset.UTC), "Europe/London")).build();
+                Clock.fixed(Instant.parse("2036-01-01T12:00:00Z"), ZoneOffset.UTC), "Europe/London",
+                new AccountAccess(jdbc, Clock.fixed(Instant.parse("2036-01-01T12:00:00Z"), ZoneOffset.UTC)))).build();
         mvc.perform(get("/api/featured/weekly")).andExpect(jsonPath("$.type").value("story"));
         mvc.perform(get("/api/weekly/2036-01-01")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.story[0]").value("An (1A)."))
@@ -67,7 +68,8 @@ class StoryApiTests {
                 .content("{\"rows\":[\"AN\"],\"answers\":[\"an\"]}"))
                 .andExpect(jsonPath("$.complete").value(true)).andExpect(jsonPath("$.correct").value(true));
         var archived = MockMvcBuilders.standaloneSetup(new WeeklyPuzzleController(jdbc, mapper,
-                Clock.fixed(Instant.parse("2036-01-29T12:00:00Z"), ZoneOffset.UTC), "Europe/London")).build();
+                Clock.fixed(Instant.parse("2036-01-29T12:00:00Z"), ZoneOffset.UTC), "Europe/London",
+                new AccountAccess(jdbc, Clock.fixed(Instant.parse("2036-01-29T12:00:00Z"), ZoneOffset.UTC)))).build();
         archived.perform(get("/api/weekly/2036-01-01")).andExpect(jsonPath("$.story.length()").value(0))
                 .andExpect(jsonPath("$.clues.across.1").value(org.hamcrest.Matchers.nullValue()));
         archived.perform(post("/api/weekly/2036-01-01/check").contentType(MediaType.APPLICATION_JSON)

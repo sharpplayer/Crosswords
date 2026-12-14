@@ -57,7 +57,8 @@ function savedCompletion(date) {
 }
 
 export default function Crossword({ puzzle, onSignIn, onCompletionChange, like }) {
-  const { grid, clues, appearanceDate, access } = puzzle
+  const { grid, clues, access } = puzzle
+  const appearanceDate = puzzle.appearanceDate || puzzle.puzzleId
   const isStory = puzzle.type === 'story'
   const [characterSlots, setCharacterSlots] = useState(() => {
     try {
@@ -242,7 +243,7 @@ export default function Crossword({ puzzle, onSignIn, onCompletionChange, like }
       cell === '#' ? '#' : letters[`${rowIndex}-${column}`] || '.'
     ).join(''))
     try {
-      const response = await fetch(`/api/weekly/${appearanceDate}/check`, {
+      const response = await fetch(puzzle.appearanceDate ? `/api/weekly/${puzzle.appearanceDate}/check` : `/api/puzzles/${puzzle.puzzleId}/check`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rows, ...(isStory ? { answers: puzzle.characterLengths.map((length, word) => {
@@ -259,7 +260,7 @@ export default function Crossword({ puzzle, onSignIn, onCompletionChange, like }
         setCompleted(true)
         setFocusedCell(null)
       }
-      setCheck(result.correct ? `Well done — you completed the ${isStory ? 'story' : 'crossword'}!` : '')
+      setCheck(result.correct ? `Well done — you completed the ${isStory ? 'story crossword' : 'crossword'}!` : '')
     } catch {
       if (revision.current === checkedRevision) {
         setCheck('Could not check answers. Please try again.')
@@ -275,7 +276,7 @@ export default function Crossword({ puzzle, onSignIn, onCompletionChange, like }
       <div className="puzzle-intro-text">
       <div className="play-heading">
         <div>
-          <p className="eyebrow">Weekly {isStory ? 'story' : 'crossword'} · {appearanceDate}</p>
+          <p className="eyebrow">{isStory ? 'Story Crossword' : 'Crossword'}{puzzle.appearanceDate && ` · ${puzzle.appearanceDate}`}</p>
           <h1 id="puzzle-title" className="visually-hidden">{puzzle.title}</h1>
         </div>
       </div>

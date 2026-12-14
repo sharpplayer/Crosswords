@@ -29,6 +29,14 @@ final class PuzzleCompletions {
     long record(LocalDate date, Authentication authentication, HttpServletRequest request, HttpServletResponse response) {
         String solver = solver(authentication, request, response);
         UUID puzzle = jdbc.queryForObject("SELECT puzzle_id FROM weekly_appearances WHERE starts_on = ?", UUID.class, date);
+        return record(puzzle, solver);
+    }
+
+    long record(UUID puzzle, Authentication authentication, HttpServletRequest request, HttpServletResponse response) {
+        return record(puzzle, solver(authentication, request, response));
+    }
+
+    private long record(UUID puzzle, String solver) {
         jdbc.update("INSERT INTO puzzle_completions (puzzle_id, solver_key, completed_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
                 puzzle, solver, Timestamp.from(clock.instant()));
         return jdbc.queryForObject("SELECT COUNT(*) FROM puzzle_completions WHERE puzzle_id = ?", Long.class, puzzle);
@@ -46,12 +54,7 @@ final class PuzzleCompletions {
             }
         }
         if (email != null && !email.isBlank()) {
-            try {
-                byte[] hash = MessageDigest.getInstance("SHA-256").digest(email.trim().toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8));
-                return "account:" + HexFormat.of().formatHex(hash);
-            } catch (NoSuchAlgorithmException exception) {
-                throw new IllegalStateException(exception);
-            }
+            return accountSolver(email);
         }
         if (request.getCookies() != null) {
             for (Cookie cookie : request.getCookies()) {
@@ -68,5 +71,14 @@ final class PuzzleCompletions {
         response.addHeader("Set-Cookie", ResponseCookie.from("puzzle_solver", guest.toString())
                 .httpOnly(true).secure(request.isSecure()).sameSite("Lax").path("/").maxAge(31536000).build().toString());
         return "guest:" + guest;
+    }
+
+    static String accountSolver(String email) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(email.trim().toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8));
+            return "account:" + HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 }

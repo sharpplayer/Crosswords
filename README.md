@@ -47,7 +47,7 @@ Imports update existing records by ID when the JSON changes. Invalid files are s
 
 `weeklyDates` publishes appearances separately from the puzzle definition. The first crossword is scheduled for 11 December 2026. Each date is unique across puzzles and gives a stable `/weekly/{date}` URL, so a puzzle can return in another week with separate progress later. Removing a date from JSON does not erase a published appearance; an existing date cannot be assigned to a different puzzle by another file. `GET /api/featured/weekly` returns the latest appearance started in the past seven days, using `Europe/London` by default (`WEEKLY_ZONE` changes this). Its response contains the appearance date, puzzle ID, title, type, slug, and weekly URL, but no clues or solution. See `docs/weekly-puzzle-api.yaml` for the response contract.
 
-The frontend calculates the printed numbers from `grid`: scan cells left to right, top to bottom; number a white cell when it starts a horizontal or vertical answer of at least two cells. The same number belongs to both directions when both start at that cell. The importer also uses this rule to check clue numbers. The home page loads the current weekly appearance and its playable grid and clues. Entries are saved in browser storage under the appearance date. The server checks a completed grid without sending the solution to the browser. After 28 days, the API still sends the grid but only the clue text listed in `archiveClues`; other clue values are null. The frontend shows those clues as locked and links to the latest weekly puzzle. Sign-in remains available, but account-backed progress syncing and subscriptions are not implemented yet.
+The frontend calculates the printed numbers from `grid`: scan cells left to right, top to bottom; number a white cell when it starts a horizontal or vertical answer of at least two cells. The same number belongs to both directions when both start at that cell. The importer also uses this rule to check clue numbers. The home page loads the current weekly appearance and its playable grid and clues. Entries are saved in browser storage under the appearance date. The server checks a completed grid without sending the solution to the browser. After 28 days, visitors without an active subscription receive the grid and only the clue text listed in `archiveClues`; other clue values are null. Subscribers receive full clues. Account-backed progress syncing and subscription billing are not implemented yet.
 
 ## Riddle puzzles
 
@@ -56,6 +56,14 @@ The importer also supports `type: "riddle"`, with one or more letter riddles and
 ## Story puzzles
 
 `type: "story"` combines the crossword grid with selectable blanks inside story sentences and highlighted letters to arrange into character names. See [the story format](docs/story-puzzles.md). The local schedule is Christmas Story on 13 December 2026, the riddle on 6 December, and the original crossword on 29 November.
+
+## Subscriber puzzle search
+
+Accounts have a nullable `subscription_ends_at` timestamp and an `is_admin` flag (false by default). A subscription is active only while its end timestamp is in the future. Migration V7 creates or updates `computerkraft@gmail.com` with admin access and an end timestamp of `9999-12-31T23:59:59Z`. Permissions are read from the database on each request, so changes apply to existing sessions. Verified Google sign-ins and email sign-ins use the same account.
+
+Subscribers see a search icon in the header linking to `/search`. `GET /api/puzzles` accepts `name` (case-insensitive literal contains), `type` (`crossword`, `story`, `riddle`), `completed` (`all`, `yes`, `no`, relative to the current account), `sort` (`recent`, `likes`, `incomplete`), zero-based `page`, and `size` (1–100, default 20). Results include titles and direct `/puzzles/{id}` links. Only admins receive like and completion totals. Incomplete sorting puts unfinished puzzles first, then sorts by creation date. Completion history belongs to the signed-in account; earlier anonymous completions are not transferred on sign-in.
+
+Subscriber-only `GET /api/puzzles/{id}` and `POST /api/puzzles/{id}/check` support every imported puzzle, including puzzles without a weekly appearance. Subscribers also receive full archived weekly clues. Solutions remain private. Search uses a stable creation timestamp, backfilled from the last update time for existing puzzles; subsequent imports preserve it. Indexes cover type/date ordering and account completion lookups, alongside the existing puzzle like/completion indexes. PostgreSQL migration V8 enables `pg_trgm` and adds a GIN index for name substring searches; the migration database user needs permission to install that extension.
 
 ## Planned puzzle model
 

@@ -147,6 +147,6 @@ class WeeklyPuzzleApiTests {
 
     private MockMvc mvcAt(String instant) {
         Clock clock = Clock.fixed(Instant.parse(instant), ZoneOffset.UTC);
-        return MockMvcBuilders.standaloneSetup(new WeeklyPuzzleController(jdbc, mapper, clock, "Europe/London")).build();
+        return MockMvcBuilders.standaloneSetup(new WeeklyPuzzleController(jdbc, mapper, clock, "Europe/London", new AccountAccess(jdbc, clock))).build();
     }
 }

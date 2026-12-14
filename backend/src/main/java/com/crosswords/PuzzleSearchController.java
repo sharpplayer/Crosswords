@@ -1,0 +1,90 @@
+package com.crosswords;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+public class PuzzleSearchController {
+    private final JdbcTemplate jdbc;
+    private final AccountAccess access;
+
+    public PuzzleSearchController(JdbcTemplate jdbc, AccountAccess access) {
+        this.jdbc = jdbc;
+        this.access = access;
+    }
+
+    @GetMapping("/api/puzzles")
+    Map<String, Object> search(Authentication authentication,
+            @RequestParam(defaultValue = "") String name,
+            @RequestParam(defaultValue = "") String type,
+            @RequestParam(defaultValue = "all") String completed,
+            @RequestParam(defaultValue = "recent") String sort,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        var account = access.requireSubscriber(authentication);
+        if (!Set.of("", "crossword", "story", "riddle").contains(type)
+                || !Set.of("all", "yes", "no").contains(completed)
+                || !Set.of("recent", "likes", "incomplete").contains(sort)
+                || page < 0 || page > 1000000 || size < 1 || size > 100 || name.length() > 240) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid search parameters.");
+        }
+        String from = """
+                FROM crossword_puzzles p
+                LEFT JOIN puzzle_completions mine ON mine.puzzle_id = p.id AND mine.solver_key = ?
+                """;
+        List<Object> parameters = new ArrayList<>();
+        parameters.add(PuzzleCompletions.accountSolver(account.email()));
+        String where = " WHERE 1 = 1";
+        if (!name.isBlank()) {
+            where += " AND LOWER(p.title) LIKE ? ESCAPE '!'";
+            parameters.add("%" + name.trim().toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%")
+                    .replace("_", "!_") + "%");
+        }
+        if (!type.isEmpty()) {
+            where += " AND p.type = ?";
+            parameters.add(type);
+        }
+        if (!"all".equals(completed)) {
+            where += "yes".equals(completed) ? " AND mine.puzzle_id IS NOT NULL" : " AND mine.puzzle_id IS NULL";
+        }
+        long total = jdbc.queryForObject("SELECT COUNT(*) " + from + where, Long.class, parameters.toArray());
+        String order = switch (sort) {
+            case "likes" -> "like_count DESC, p.created_at DESC, p.id";
+            case "incomplete" -> "CASE WHEN mine.puzzle_id IS NULL THEN 0 ELSE 1 END, p.created_at DESC, p.id";
+            default -> "p.created_at DESC, p.id";
+        };
+        String counts = account.admin() || "likes".equals(sort)
+                ? ", (SELECT COUNT(*) FROM puzzle_likes l WHERE l.puzzle_id = p.id) AS like_count" : "";
+        if (account.admin()) {
+            counts += ", (SELECT COUNT(*) FROM puzzle_completions c WHERE c.puzzle_id = p.id) AS completion_count";
+        }
+        parameters.add(size);
+        parameters.add((long) page * size);
+        List<Map<String, Object>> items = jdbc.query("SELECT p.id, p.title, p.type, p.created_at, mine.puzzle_id AS completed_id"
+                + counts + " " + from + where + " ORDER BY " + order + " LIMIT ? OFFSET ?", (rs, row) -> {
+                    Map<String, Object> item = new HashMap<>();
+                    item.put("puzzleId", rs.getString("id"));
+                    item.put("title", rs.getString("title"));
+                    item.put("type", rs.getString("type"));
+                    item.put("completed", rs.getObject("completed_id") != null);
+                    item.put("url", "/puzzles/" + rs.getString("id"));
+                    if (account.admin()) {
+                        item.put("likes", rs.getLong("like_count"));
+                        item.put("completions", rs.getLong("completion_count"));
+                    }
+                    return item;
+                }, parameters.toArray());
+        return Map.of("items", items, "total", total, "page", page, "size", size);
+    }
+}

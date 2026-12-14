@@ -18,7 +18,7 @@ public class SecurityConfig {
         http.authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll());
         http.csrf(csrf -> csrf.ignoringRequestMatchers(
                 "/api/auth/email/request", "/api/auth/email/verify", "/api/account/logout",
-                "/api/weekly/*/check"));
+                "/api/weekly/*/check", "/api/puzzles/*/check"));
 
         if (registrations.getIfAvailable() != null) {
             http.oauth2Login(oauth -> oauth.defaultSuccessUrl(frontendUrl, true));

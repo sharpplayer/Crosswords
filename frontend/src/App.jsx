@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import Crossword from './Crossword'
 import Riddle from './Riddle'
+import PuzzleSearch from './PuzzleSearch'
 import PuzzleLike, { usePuzzleLike } from './PuzzleLike'
 
 export default function App() {
+  const isSearch = window.location.pathname === '/search'
+  const directId = window.location.pathname.match(/^\/puzzles\/([a-f0-9-]+)$/i)?.[1]
   const [isOpen, setIsOpen] = useState(false)
   const [showEmail, setShowEmail] = useState(false)
   const [email, setEmail] = useState('')
@@ -36,25 +39,30 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (verifyToken) return
+    if (verifyToken || isSearch) return
+    const controller = new AbortController()
+    setWeeklyPuzzle(null)
+    setWeeklyError('')
+    setCompleted(false)
     const date = window.location.pathname.match(/^\/weekly\/(\d{4}-\d{2}-\d{2})$/)?.[1]
     const load = async () => {
       try {
         let appearanceDate = date
-        if (!appearanceDate) {
-          const featured = await fetch('/api/featured/weekly')
+        if (!appearanceDate && !directId) {
+          const featured = await fetch('/api/featured/weekly', { signal: controller.signal })
           if (!featured.ok) throw new Error('No weekly puzzle is available yet.')
           appearanceDate = (await featured.json()).appearanceDate
         }
-        const response = await fetch(`/api/weekly/${appearanceDate}`)
-        if (!response.ok) throw new Error('This weekly puzzle is unavailable.')
+        const response = await fetch(directId ? `/api/puzzles/${directId}` : `/api/weekly/${appearanceDate}`, { signal: controller.signal })
+        if (!response.ok) throw new Error(directId && [401, 403].includes(response.status) ? 'Sign in with an active subscription to open this puzzle.' : 'This puzzle is unavailable.')
         setWeeklyPuzzle(await response.json())
       } catch (error) {
-        setWeeklyError(error.message || 'Could not load the weekly puzzle.')
+        if (error.name !== 'AbortError') setWeeklyError(error.message || 'Could not load the weekly puzzle.')
       }
     }
     load()
-  }, [verifyToken])
+    return () => controller.abort()
+  }, [verifyToken, isSearch, directId, account])
 
   useEffect(() => {
     if (isOpen) {
@@ -113,7 +121,8 @@ export default function App() {
         setMessage(result.message || 'This sign-in link is invalid or has expired.')
         return
       }
-      setAccount(result)
+      const me = await fetch('/api/account/me')
+      setAccount(me.ok ? await me.json() : result)
       setVerifyToken(null)
       window.history.replaceState(null, '', '/')
       setMessage('You are signed in.')
@@ -143,7 +152,7 @@ export default function App() {
 
   async function sharePuzzle() {
     setShareMessage('')
-    const url = `${window.location.origin}/weekly/${weeklyPuzzle.appearanceDate}`
+    const url = `${window.location.origin}${directId ? `/puzzles/${weeklyPuzzle.puzzleId}` : `/weekly/${weeklyPuzzle.appearanceDate}`}`
     try {
       if (navigator.share) {
         await navigator.share({ title: weeklyPuzzle.title, text: 'Try this week’s puzzle', url })
@@ -180,6 +189,13 @@ export default function App() {
               </svg>
             </span>
           </>}
+          {isSearch ? <a className="share-button puzzle-icon-button search-button" href="/" aria-label="Home" title="Home">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-8h6v8" />
+            </svg>
+          </a> : account?.subscriber && <a className="share-button puzzle-icon-button search-button" href="/search" aria-label="Search puzzles" title="Search puzzles">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg>
+          </a>}
           <button className={`login-button account-button${account ? ' puzzle-icon-button' : ''}`} type="button" onClick={() => setIsOpen(true)} aria-label={account ? 'Your account' : 'Log in or register'} title={account ? 'Your account' : 'Log in or register'}>
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
               <circle cx="12" cy="8" r="4" />
@@ -201,7 +217,7 @@ export default function App() {
           </button>
           {message && <p className="status-message" role="status">{message}</p>}
         </main>
-      ) : <main>
+      ) : isSearch ? <PuzzleSearch account={account} onSignIn={() => setIsOpen(true)} /> : <main>
         {weeklyPuzzle ? (weeklyPuzzle.type === 'riddle'
           ? <Riddle key={weeklyPuzzle.appearanceDate} puzzle={weeklyPuzzle} onSignIn={() => setIsOpen(true)} onCompletionChange={setCompleted} like={like} />
           : <Crossword key={weeklyPuzzle.appearanceDate} puzzle={weeklyPuzzle} onSignIn={() => setIsOpen(true)} onCompletionChange={setCompleted} like={like} />) : (

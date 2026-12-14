@@ -1,0 +1,81 @@
+package com.crosswords;
+
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class AccountAccess {
+    private final JdbcTemplate jdbc;
+    private final Clock clock;
+
+    public AccountAccess(JdbcTemplate jdbc, Clock clock) {
+        this.jdbc = jdbc;
+        this.clock = clock;
+    }
+
+    Access find(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return null;
+        }
+        UUID id;
+        if (authentication.getPrincipal() instanceof EmailAccount account) {
+            id = account.id();
+        } else if (authentication instanceof OAuth2AuthenticationToken oauth
+                && "google".equals(oauth.getAuthorizedClientRegistrationId())
+                && Boolean.TRUE.equals(oauth.getPrincipal().getAttribute("email_verified"))) {
+            String email = oauth.getPrincipal().getAttribute("email");
+            if (email == null || email.isBlank() || email.length() > 320) {
+                return null;
+            }
+            email = email.trim().toLowerCase(Locale.ROOT);
+            jdbc.update("INSERT INTO accounts (id, email, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                    UUID.randomUUID(), email, Timestamp.from(clock.instant()));
+            id = jdbc.queryForObject("SELECT id FROM accounts WHERE email = ?", UUID.class, email);
+        } else {
+            return null;
+        }
+        return jdbc.query("SELECT email, subscription_ends_at, is_admin FROM accounts WHERE id = ?", (rs, row) -> {
+            OffsetDateTime end = rs.getObject("subscription_ends_at", OffsetDateTime.class);
+            return new Access(rs.getString("email"), end, rs.getBoolean("is_admin"),
+                    end != null && end.toInstant().isAfter(clock.instant()));
+        }, id).stream().findFirst().orElse(null);
+    }
+
+    Access requireSubscriber(Authentication authentication) {
+        Access access = find(authentication);
+        if (access == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
+        if (!access.subscriber()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "An active subscription is required.");
+        }
+        return access;
+    }
+
+    boolean subscribed(Authentication authentication) {
+        Access access = find(authentication);
+        return access != null && access.subscriber();
+    }
+
+    Map<String, Object> fields(Authentication authentication) {
+        Access access = find(authentication);
+        Map<String, Object> fields = new HashMap<>();
+        fields.put("subscriptionEndsAt", access == null ? null : access.endsAt());
+        fields.put("subscriber", access != null && access.subscriber());
+        fields.put("admin", access != null && access.admin());
+        return fields;
+    }
+
+    record Access(String email, OffsetDateTime endsAt, boolean admin, boolean subscriber) { }
+}

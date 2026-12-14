@@ -31,13 +31,15 @@ public class WeeklyPuzzleController {
     private final ObjectMapper mapper;
     private final Clock clock;
     private final ZoneId weeklyZone;
+    private final AccountAccess access;
 
     public WeeklyPuzzleController(JdbcTemplate jdbc, ObjectMapper mapper, Clock clock,
-            @Value("${app.weekly-zone:Europe/London}") String weeklyZone) {
+            @Value("${app.weekly-zone:Europe/London}") String weeklyZone, AccountAccess access) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.clock = clock;
         this.weeklyZone = ZoneId.of(weeklyZone);
+        this.access = access;
     }
 
     @GetMapping("/api/featured/weekly")
@@ -63,21 +65,35 @@ public class WeeklyPuzzleController {
     }
 
     @GetMapping("/api/weekly/{date}")
-    ResponseEntity<Map<String, Object>> weeklyPuzzle(@PathVariable LocalDate date) throws IOException {
+    ResponseEntity<Map<String, Object>> weeklyPuzzle(@PathVariable LocalDate date, Authentication authentication) throws IOException {
         if (date.isAfter(today())) {
             return ResponseEntity.notFound().build();
         }
-        boolean archived = date.isBefore(today().minusDays(27));
+        boolean archived = date.isBefore(today().minusDays(27)) && !access.subscribed(authentication);
+        List<UUID> ids = jdbc.query("SELECT puzzle_id FROM weekly_appearances WHERE starts_on = ?",
+                (rs, row) -> rs.getObject(1, UUID.class), date);
+        if (ids.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        return puzzle(ids.get(0), date, archived);
+    }
+
+    @GetMapping("/api/puzzles/{puzzleId}")
+    ResponseEntity<Map<String, Object>> directPuzzle(@PathVariable UUID puzzleId, Authentication authentication) throws IOException {
+        access.requireSubscriber(authentication);
+        return puzzle(puzzleId, null, false);
+    }
+
+    private ResponseEntity<Map<String, Object>> puzzle(UUID puzzleId, LocalDate date, boolean archived) {
         List<Map<String, Object>> puzzles = jdbc.query("""
                 SELECT p.id, p.type, p.slug, p.title, p.definition
-                FROM weekly_appearances w
-                JOIN crossword_puzzles p ON p.id = w.puzzle_id
-                WHERE w.starts_on = ?
+                FROM crossword_puzzles p
+                WHERE p.id = ?
                 """, (result, row) -> {
                     JsonNode definition = mapper.readTree(result.getString("definition"));
                     if ("riddle".equals(result.getString("type"))) {
                         Map<String, Object> response = new HashMap<>(Map.of(
-                                "appearanceDate", date, "puzzleId", result.getObject("id"),
+                                "appearanceDate", date == null ? "" : date, "puzzleId", result.getObject("id"),
                                 "type", "riddle", "slug", result.getString("slug"),
                                 "title", result.getString("title"), "access", archived ? "PREVIEW" : "FULL"));
                         response.putAll(RiddleDefinition.publicFields(definition, archived));
@@ -87,7 +103,7 @@ public class WeeklyPuzzleController {
                             ? archivedClues(definition.path("clues"), definition.path("archiveClues"))
                             : definition.path("clues");
                     Map<String, Object> response = new HashMap<>(Map.<String, Object>of(
-                            "appearanceDate", date,
+                            "appearanceDate", date == null ? "" : date,
                             "puzzleId", result.getObject("id"),
                             "type", result.getString("type"),
                             "slug", result.getString("slug"),
@@ -102,7 +118,7 @@ public class WeeklyPuzzleController {
                         response.putAll(StoryDefinition.publicFields(definition, archived));
                     }
                     return response;
-                }, date);
+                }, puzzleId);
         if (puzzles.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
@@ -113,21 +129,37 @@ public class WeeklyPuzzleController {
     ResponseEntity<Map<String, Object>> checkWeekly(
             @PathVariable LocalDate date, @RequestBody CheckRequest request, Authentication authentication,
             HttpServletRequest httpRequest, HttpServletResponse httpResponse) throws IOException {
-        if (date.isAfter(today()) || date.isBefore(today().minusDays(27))) {
+        if (date.isAfter(today()) || (date.isBefore(today().minusDays(27)) && !access.subscribed(authentication))) {
             return ResponseEntity.notFound().build();
         }
+        List<UUID> ids = jdbc.query("SELECT puzzle_id FROM weekly_appearances WHERE starts_on = ?",
+                (rs, row) -> rs.getObject(1, UUID.class), date);
+        if (ids.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        return check(ids.get(0), request, authentication, httpRequest, httpResponse);
+    }
+
+    @PostMapping("/api/puzzles/{puzzleId}/check")
+    ResponseEntity<Map<String, Object>> checkDirect(@PathVariable UUID puzzleId, @RequestBody CheckRequest request,
+            Authentication authentication, HttpServletRequest httpRequest, HttpServletResponse httpResponse) throws IOException {
+        access.requireSubscriber(authentication);
+        return check(puzzleId, request, authentication, httpRequest, httpResponse);
+    }
+
+    private ResponseEntity<Map<String, Object>> check(UUID puzzleId, CheckRequest request,
+            Authentication authentication, HttpServletRequest httpRequest, HttpServletResponse httpResponse) throws IOException {
         List<String> solutions = jdbc.query("""
                 SELECT p.definition
-                FROM weekly_appearances w
-                JOIN crossword_puzzles p ON p.id = w.puzzle_id
-                WHERE w.starts_on = ?
-                """, (result, row) -> result.getString("definition"), date);
+                FROM crossword_puzzles p
+                WHERE p.id = ?
+                """, (result, row) -> result.getString("definition"), puzzleId);
         if (solutions.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
         JsonNode definition = mapper.readTree(solutions.get(0));
         if ("riddle".equals(definition.path("type").asText())) {
-            return recordCompletion(date, RiddleDefinition.check(definition, request.answers(), request.linkAnswer()), authentication, httpRequest, httpResponse);
+            return recordCompletion(puzzleId, RiddleDefinition.check(definition, request.answers(), request.linkAnswer()), authentication, httpRequest, httpResponse);
         }
         JsonNode solution = definition.path("solution");
         if (!solution.isArray()) {
@@ -179,16 +211,16 @@ public class WeeklyPuzzleController {
                             : "Complete the character names in the spaces provided.")
                             : correct ? "The character names are correct." : "The letters are all placed. Try rearranging the names.", List.of()));
         }
-        return recordCompletion(date, ResponseEntity.ok(CheckFeedback.response(feedback)), authentication, httpRequest, httpResponse);
+        return recordCompletion(puzzleId, ResponseEntity.ok(CheckFeedback.response(feedback)), authentication, httpRequest, httpResponse);
     }
 
-    private ResponseEntity<Map<String, Object>> recordCompletion(LocalDate date, ResponseEntity<Map<String, Object>> result,
+    private ResponseEntity<Map<String, Object>> recordCompletion(UUID puzzleId, ResponseEntity<Map<String, Object>> result,
             Authentication authentication, HttpServletRequest request, HttpServletResponse response) {
         Map<String, Object> body = result.getBody();
         if (result.getStatusCode().is2xxSuccessful() && body != null
                 && Boolean.TRUE.equals(body.get("complete")) && Boolean.TRUE.equals(body.get("correct"))) {
             Map<String, Object> counted = new HashMap<>(body);
-            counted.put("completionCount", new PuzzleCompletions(jdbc, clock).record(date, authentication, request, response));
+            counted.put("completionCount", new PuzzleCompletions(jdbc, clock).record(puzzleId, authentication, request, response));
             return ResponseEntity.ok(counted);
         }
         return result;

@@ -118,6 +118,7 @@ class RiddleApiTests {
 
     private MockMvc mvcAt(String instant) {
         return MockMvcBuilders.standaloneSetup(new WeeklyPuzzleController(jdbc, mapper,
-                Clock.fixed(Instant.parse(instant), ZoneOffset.UTC), "Europe/London")).build();
+                Clock.fixed(Instant.parse(instant), ZoneOffset.UTC), "Europe/London",
+                new AccountAccess(jdbc, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC)))).build();
     }
 }

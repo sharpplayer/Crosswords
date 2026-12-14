@@ -165,7 +165,7 @@ export default function Riddle({ puzzle, onSignIn, onCompletionChange, like }) {
     setBusy(true)
     setMessage('')
     try {
-      const response = await fetch(`/api/weekly/${puzzle.appearanceDate}/check`, {
+      const response = await fetch(puzzle.appearanceDate ? `/api/weekly/${puzzle.appearanceDate}/check` : `/api/puzzles/${puzzle.puzzleId}/check`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ answers, linkAnswer }),
       })
@@ -192,7 +192,7 @@ export default function Riddle({ puzzle, onSignIn, onCompletionChange, like }) {
   return <section className="play-area riddle-area" aria-labelledby="riddle-title">
     <div className="puzzle-intro">
     <div className="puzzle-intro-text">
-    <p className="eyebrow">Weekly riddle · {puzzle.appearanceDate}</p>
+    <p className="eyebrow">Riddle{puzzle.appearanceDate && ` · ${puzzle.appearanceDate}`}</p>
     <h1 id="riddle-title" className="visually-hidden">{puzzle.title}</h1>
     {puzzle.note && <p className="riddle-instructions">{puzzle.note}</p>}
     </div>

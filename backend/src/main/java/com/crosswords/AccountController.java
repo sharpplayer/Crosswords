@@ -20,9 +20,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/account")
 public class AccountController {
     private final ObjectProvider<ClientRegistrationRepository> registrations;
+    private final AccountAccess access;
 
-    public AccountController(ObjectProvider<ClientRegistrationRepository> registrations) {
+    public AccountController(ObjectProvider<ClientRegistrationRepository> registrations, AccountAccess access) {
         this.registrations = registrations;
+        this.access = access;
     }
 
     @GetMapping("/providers")
@@ -32,9 +34,11 @@ public class AccountController {
     }
 
     @GetMapping("/me")
-    ResponseEntity<Map<String, String>> me(Authentication authentication) {
+    ResponseEntity<Map<String, Object>> me(Authentication authentication) {
+        Map<String, Object> fields = access.fields(authentication);
         if (authentication != null && authentication.getPrincipal() instanceof EmailAccount account) {
-            return ResponseEntity.ok(Map.of("provider", "email", "name", "", "email", account.email()));
+            fields.putAll(Map.of("provider", "email", "name", "", "email", account.email()));
+            return ResponseEntity.ok(fields);
         }
         if (!(authentication instanceof OAuth2AuthenticationToken oauth)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
@@ -44,10 +48,11 @@ public class AccountController {
         String displayName = user.getAttribute("name");
         String email = user.getAttribute("email");
 
-        return ResponseEntity.ok(Map.of(
+        fields.putAll(Map.of(
                 "provider", oauth.getAuthorizedClientRegistrationId(),
                 "name", displayName == null ? "" : displayName,
                 "email", email == null ? "" : email));
+        return ResponseEntity.ok(fields);
     }
 
     @PostMapping("/logout")

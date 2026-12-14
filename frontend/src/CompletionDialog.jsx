@@ -6,7 +6,7 @@ export default function CompletionDialog({ puzzle, count, onClose, like }) {
   const [message, setMessage] = useState('')
   const kind = puzzle.type === 'story' ? 'story puzzle' : puzzle.type === 'riddle' ? 'riddle' : 'crossword'
   const text = `I solved “${puzzle.title}”! Can you solve this ${kind} too?`
-  const url = `${window.location.origin}/weekly/${puzzle.appearanceDate}`
+  const url = `${window.location.origin}${puzzle.appearanceDate ? `/weekly/${puzzle.appearanceDate}` : `/puzzles/${puzzle.puzzleId}`}`
 
   useEffect(() => {
     const previous = document.activeElement
