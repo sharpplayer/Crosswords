@@ -56,7 +56,7 @@ function savedCompletion(date) {
   }
 }
 
-export default function Crossword({ puzzle, onSignIn, onCompletionChange, like }) {
+export default function Crossword({ puzzle, onCompletionChange, like }) {
   const { grid, clues, access } = puzzle
   const appearanceDate = puzzle.appearanceDate || puzzle.puzzleId
   const isStory = puzzle.type === 'story'
@@ -283,16 +283,6 @@ export default function Crossword({ puzzle, onSignIn, onCompletionChange, like }
       {puzzle.note?.trim() && <p className="puzzle-note">{puzzle.note}</p>}
       </div>
       </div>
-      {access === 'PREVIEW' && (
-        <div className="archive-notice">
-          <h2>Some clues are now for subscribers</h2>
-          <p>This puzzle’s four-week free period has ended. Play the latest weekly puzzle, or register now for member access when subscriptions launch.</p>
-          <div>
-            <a className="primary-button" href="/">Play the latest weekly</a>
-            <button className="share-button" type="button" onClick={onSignIn}>Log in / register</button>
-          </div>
-        </div>
-      )}
       <div className="puzzle-layout">
         <div className="grid-panel">
           <div className="play-grid" role="grid" aria-label="Crossword grid" style={{ '--columns': grid[0].length }}>
@@ -338,7 +328,7 @@ export default function Crossword({ puzzle, onSignIn, onCompletionChange, like }
           </div>
           <div className="selected-clue" aria-live="polite">
             {active ? (
-              <><strong>{active.number} {active.direction === 'across' ? 'Across' : 'Down'}</strong>{isStory && access !== 'PREVIEW'
+              <><strong>{active.number} {active.direction === 'across' ? 'Across' : 'Down'}</strong>{isStory && clues[active.direction][active.number] != null
                 ? <StoryClues sentences={puzzle.story.filter((sentence) => sentence.includes(`(${active.number}${active.direction === 'across' ? 'A' : 'D'})`))} entries={entries} letters={letters} active={active} chooseEntry={chooseEntry} />
                 : <span>{clues[active.direction][active.number] ?? 'Clue available with a subscription'}</span>}</>
             ) : <span className="puzzle-note">Select a square to see its clue. Your entries are saved on this device.</span>}
@@ -359,7 +349,7 @@ export default function Crossword({ puzzle, onSignIn, onCompletionChange, like }
         </div>
         <details className="all-clues" ref={cluesRef} open>
           <summary>{isStory ? 'The story' : 'All clues'}</summary>
-          {isStory && access !== 'PREVIEW' ? <StoryClues sentences={puzzle.story} entries={entries} letters={letters} active={active} chooseEntry={chooseEntry} /> : <>
+          {isStory ? <StoryClues sentences={puzzle.story} entries={entries} letters={letters} active={active} chooseEntry={chooseEntry} /> : <>
           {clues.note?.trim() && <p className="clues-note">{clues.note}</p>}
           <div className="clue-columns">
           {['across', 'down'].map((direction) => (
@@ -384,7 +374,7 @@ export default function Crossword({ puzzle, onSignIn, onCompletionChange, like }
         <div className="puzzle-actions">
           <div className="action-buttons">
             {completed
-              ? <button className="primary-button" type="button" onClick={retryPuzzle}>Retry</button>
+              ? <button className="primary-button retry-button" type="button" onClick={retryPuzzle}>Retry</button>
               : access !== 'PREVIEW' && <button className="primary-button" type="button" disabled={busy} onClick={checkAnswers}>{busy ? 'Checking…' : 'Check answers'}</button>}
           </div>
           {check && <p role="status">{check}</p>}

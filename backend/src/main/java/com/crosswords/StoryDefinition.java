@@ -1,6 +1,7 @@
 package com.crosswords;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -74,8 +75,39 @@ final class StoryDefinition {
     static Map<String, Object> publicFields(JsonNode root, boolean archived) {
         var lengths = new ArrayList<Integer>();
         root.path("characterAnswers").forEach(answer -> lengths.add(answer.asText().length()));
-        return Map.of("story", archived ? List.of() : root.path("story"),
-                "highlightedCells", root.path("highlightedCells"), "characterLengths", lengths);
+        Map<String, Object> fields = new HashMap<>();
+        fields.put("characterLengths", lengths);
+        fields.put("highlightedCells", root.path("highlightedCells"));
+        if (!archived) {
+            fields.put("story", root.path("story"));
+            return fields;
+        }
+
+        var story = new ArrayList<String>();
+        var clues = Map.of("across", new HashMap<String, String>(), "down", new HashMap<String, String>());
+        var seen = new HashSet<String>();
+        for (JsonNode sentence : root.path("story")) {
+            String text = sentence.asText();
+            var matcher = REFERENCE.matcher(text);
+            while (matcher.find()) {
+                if (seen.add(matcher.group()) && seen.size() > 2) {
+                    text = text.substring(0, matcher.start()).stripTrailing() + "…";
+                    break;
+                }
+            }
+            story.add(text);
+            matcher.reset(text);
+            while (matcher.find()) {
+                String direction = matcher.group(2).equals("A") ? "across" : "down";
+                clues.get(direction).put(matcher.group(1), text);
+            }
+            if (seen.size() >= 2) {
+                break;
+            }
+        }
+        fields.put("story", story);
+        fields.put("clues", clues);
+        return fields;
     }
 
     static boolean answersComplete(JsonNode root, List<String> answers) {

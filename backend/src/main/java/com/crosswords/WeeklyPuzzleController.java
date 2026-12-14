@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -79,9 +80,13 @@ public class WeeklyPuzzleController {
     }
 
     @GetMapping("/api/puzzles/{puzzleId}")
-    ResponseEntity<Map<String, Object>> directPuzzle(@PathVariable UUID puzzleId, Authentication authentication) throws IOException {
-        access.requireSubscriber(authentication);
-        return puzzle(puzzleId, null, false);
+    ResponseEntity<Map<String, Object>> directPuzzle(@PathVariable UUID puzzleId,
+            @RequestParam(defaultValue = "false") boolean expiredPreview, Authentication authentication) throws IOException {
+        AccountAccess.Access account = access.requireSubscriber(authentication);
+        if (expiredPreview && !account.admin()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        return puzzle(puzzleId, null, expiredPreview);
     }
 
     private ResponseEntity<Map<String, Object>> puzzle(UUID puzzleId, LocalDate date, boolean archived) {
@@ -97,6 +102,26 @@ public class WeeklyPuzzleController {
                                 "type", "riddle", "slug", result.getString("slug"),
                                 "title", result.getString("title"), "access", archived ? "PREVIEW" : "FULL"));
                         response.putAll(RiddleDefinition.publicFields(definition, archived));
+                        return response;
+                    }
+                    if ("wordsearch".equals(result.getString("type"))) {
+                        Map<String, Object> response = new HashMap<>();
+                        response.put("appearanceDate", date == null ? "" : date);
+                        response.put("puzzleId", result.getObject("id"));
+                        response.put("type", "wordsearch");
+                        response.put("slug", result.getString("slug"));
+                        response.put("title", result.getString("title"));
+                        response.put("access", archived ? "PREVIEW" : "FULL");
+                        response.put("grid", definition.path("grid"));
+                        JsonNode words = definition.path("words");
+                        response.put("words", archived
+                                ? words.values().stream().map(JsonNode::asText).sorted().limit(2).toList()
+                                : words);
+                        response.put("clueNote", definition.path("clueNote").asText(""));
+                        response.put("hasMysteryPhrase", definition.has("mysteryPhrase"));
+                        if (definition.has("mysteryPhrase")) {
+                            response.put("mysteryLength", definition.path("mysteryPhrase").asText().replace(" ", "").length());
+                        }
                         return response;
                     }
                     Object visibleClues = archived
@@ -160,6 +185,9 @@ public class WeeklyPuzzleController {
         JsonNode definition = mapper.readTree(solutions.get(0));
         if ("riddle".equals(definition.path("type").asText())) {
             return recordCompletion(puzzleId, RiddleDefinition.check(definition, request.answers(), request.linkAnswer()), authentication, httpRequest, httpResponse);
+        }
+        if ("wordsearch".equals(definition.path("type").asText())) {
+            return recordCompletion(puzzleId, ResponseEntity.ok(WordsearchDefinition.check(definition, request.selections(), request.wordBreaks())), authentication, httpRequest, httpResponse);
         }
         JsonNode solution = definition.path("solution");
         if (!solution.isArray()) {
@@ -250,7 +278,8 @@ public class WeeklyPuzzleController {
         return result;
     }
 
-    record CheckRequest(List<String> rows, List<String> answers, String linkAnswer) {
+    record CheckRequest(List<String> rows, List<String> answers, String linkAnswer,
+            List<WordsearchDefinition.Selection> selections, List<Integer> wordBreaks) {
     }
 
     record WeeklyAppearance(LocalDate appearanceDate, UUID puzzleId, String title,

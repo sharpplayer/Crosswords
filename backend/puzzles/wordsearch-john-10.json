@@ -1,0 +1,28 @@
+{
+  "id": "0ea4ea8a-31d8-4f1e-8660-47f06c21b877",
+  "type": "wordsearch",
+  "slug": "wordsearch-john-10",
+  "title": "John 10",
+  "clueNote": "All the words can be found in John chapter 10",
+  "grid": [
+    "FRRJESUSTSUI",
+    "OEDEETAGRRNA",
+    "LBSEGLMTUEDE",
+    "LBEHSNAETTES",
+    "OOVGNTAEHNRI",
+    "WREESERRTESN",
+    "DLIORHTOTSTG",
+    "ELHOVUESYSAO",
+    "VUTODSTEIHNC",
+    "AFIEFILSPLDE",
+    "SCEEMANPAHER",
+    "ENAMHCTAWPRD"
+  ],
+  "words": [
+    "DESTROY", "ENTERS", "FOLLOW", "FULL", "GATE", "JESUS", "LIFE",
+    "LISTEN", "NAME", "PASTURE", "RECOGNISE", "ROBBER", "SAVED",
+    "SHEEP", "STEAL", "STRANGER", "THIEVES", "TRUTH", "UNDERSTAND",
+    "VOICE", "WATCHMAN"
+  ],
+  "mysteryPhrase": "I AM THE GOOD SHEPHERD"
+}

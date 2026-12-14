@@ -93,7 +93,8 @@ def available_models():
         return [
             {"id": model["slug"], "name": model.get("display_name") or model["slug"]}
             for model in cache.get("models", [])
-            if isinstance(model, dict) and isinstance(model.get("slug"), str)
+            if isinstance(model, dict) and model.get("visibility") == "list"
+            and isinstance(model.get("slug"), str)
         ]
     except (OSError, ValueError, TypeError, AttributeError, KeyError):
         return []
@@ -208,6 +209,7 @@ textarea{min-height:10rem}button{cursor:pointer}pre{white-space:pre-wrap;overflo
 <label>Access token<input id="token" type="password" autocomplete="off"></label>
 <label><input id="show-token" type="checkbox" style="width:auto"> Show password</label>
 <label id="model-label">Model<select id="model"><option value="">Codex default</option><option value="custom">Custom model…</option></select></label>
+<small id="model-status" role="status"></small>
 <label id="custom-model-label" hidden>Model ID<input id="custom-model" placeholder="e.g. gpt-6-astra" maxlength="128"></label>
 <p>Default lets Codex choose; an existing conversation may keep its previous model.</p>
 <label>Instruction<textarea id="prompt" placeholder="Change the React UI…"></textarea></label>
@@ -224,14 +226,19 @@ const newConversation=document.querySelector('#new-conversation');
 const files=document.querySelector('#files');
 const model=document.querySelector('#model'),customModel=document.querySelector('#custom-model');
 const customModelLabel=document.querySelector('#custom-model-label');
+const modelStatus=document.querySelector('#model-status');
 const savedModel=localStorage.getItem('mobile-codex-model')||'';
+const rejectedModels=JSON.parse(localStorage.getItem('mobile-codex-rejected-models')||'{}');
 function updateModelField(){customModelLabel.hidden=model.value!=='custom';}
 if(savedModel){model.value='custom';customModel.value=savedModel;}
 updateModelField();
 model.onchange=updateModelField;
 async function loadModels(){
-  const data=await api('/api/models');
+  const response=await fetch('/api/models');
+  if(!response.ok){throw Error('Could not load models (HTTP '+response.status+')');}
+  const data=await response.json();
   for(const item of data.models){
+    if(rejectedModels[item.id] && Date.now()-rejectedModels[item.id]<24*60*60*1000){continue;}
     if(!Array.from(model.options).some(option=>option.value===item.id)){
       const option=document.createElement('option');
       option.value=item.id;
@@ -243,7 +250,9 @@ async function loadModels(){
      Array.from(model.options).some(option=>option.value===savedModel)){
     model.value=savedModel;updateModelField();
   }
+  modelStatus.textContent=data.models.length?'':'No models in the local Codex cache';
 }
+function refreshModels(){loadModels().catch(error=>{modelStatus.textContent=error.message;});}
 const jobKey='mobile-codex-job';
 function setBusy(busy){
   model.disabled=busy;customModel.disabled=busy;
@@ -269,6 +278,16 @@ async function pollJob(id){
       const job=await api('/api/jobs/'+id);
       if(job.status!=='running'){
         status.textContent=job.answer||job.status;
+        const rejected=job.status==='failed' && /The '([^']+)' model is not supported when using Codex with a ChatGPT account/.exec(job.answer||'');
+        if(rejected){
+          rejectedModels[rejected[1]]=Date.now();
+          localStorage.setItem('mobile-codex-rejected-models',JSON.stringify(rejectedModels));
+          const option=Array.from(model.options).find(item=>item.value===rejected[1]);
+          if(option){option.remove();}
+          model.value='';
+          updateModelField();
+          localStorage.removeItem('mobile-codex-model');
+        }
         sessionStorage.removeItem(jobKey);
         if(job.status==='done'){prompt.value='';files.value='';}
         break;
@@ -287,12 +306,8 @@ async function resumeJob(){
   await pollJob(id);
   return true;
 }
-token.addEventListener('input',()=>{
-  clearTimeout(token.modelLoadTimer);
-  token.modelLoadTimer=setTimeout(()=>{loadModels().catch(()=>{});},300);
-});
+refreshModels();
 if(token.value){
-  loadModels().catch(()=>{});
   resumeJob().catch(error=>{status.textContent=error.message;setBusy(false);});
 }
 newConversation.onclick=async()=>{
@@ -367,8 +382,6 @@ def handler_for(token, codex):
                 self.end_headers()
                 self.wfile.write(body)
             elif path == "/api/models":
-                if not self.authorized():
-                    return
                 self.send_json(200, {"models": available_models()})
             elif path == "/api/jobs/active":
                 if not self.authorized():

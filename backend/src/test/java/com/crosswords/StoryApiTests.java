@@ -70,10 +70,24 @@ class StoryApiTests {
         var archived = MockMvcBuilders.standaloneSetup(new WeeklyPuzzleController(jdbc, mapper,
                 Clock.fixed(Instant.parse("2036-01-29T12:00:00Z"), ZoneOffset.UTC), "Europe/London",
                 new AccountAccess(jdbc, Clock.fixed(Instant.parse("2036-01-29T12:00:00Z"), ZoneOffset.UTC)))).build();
-        archived.perform(get("/api/weekly/2036-01-01")).andExpect(jsonPath("$.story.length()").value(0))
-                .andExpect(jsonPath("$.clues.across.1").value(org.hamcrest.Matchers.nullValue()));
+        archived.perform(get("/api/weekly/2036-01-01")).andExpect(jsonPath("$.story[0]").value("An (1A)."))
+                .andExpect(jsonPath("$.clues.across.1").value("An (1A)."));
         archived.perform(post("/api/weekly/2036-01-01/check").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"rows\":[\"AN\"],\"answers\":[\"AN\"]}")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void previewStopsBeforeThirdDistinctBlank() {
+        var definition = mapper.readTree("""
+                {"story":["First (7D).","Again (7D), then (2A) and (3D).","Hidden (4A)."],
+                 "characterAnswers":["AN"],"highlightedCells":["0-0","0-1"]}
+                """);
+        var preview = mapper.valueToTree(StoryDefinition.publicFields(definition, true));
+        org.junit.jupiter.api.Assertions.assertEquals("Again (7D), then (2A) and…", preview.at("/story/1").asText());
+        org.junit.jupiter.api.Assertions.assertEquals(2, preview.path("story").size());
+        org.junit.jupiter.api.Assertions.assertTrue(preview.at("/clues/down/7").isTextual());
+        org.junit.jupiter.api.Assertions.assertTrue(preview.at("/clues/across/2").isTextual());
+        org.junit.jupiter.api.Assertions.assertTrue(preview.at("/clues/down/3").isMissingNode());
     }
 
     @Test

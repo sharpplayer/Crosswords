@@ -32,6 +32,23 @@ class WeeklyPuzzleApiTests {
     ObjectMapper mapper;
 
     @Test
+    void wordsearchPreviewOnlyReturnsFirstTwoAlphabeticalWords(@TempDir Path directory) throws Exception {
+        Path file = directory.resolve("wordsearch.json");
+        Files.writeString(file, """
+                {"id":"e213a451-9070-4c24-9142-a677fd277633","type":"wordsearch",
+                 "slug":"preview-wordsearch","title":"Preview Wordsearch","weeklyDates":["2038-01-01"],
+                 "grid":["CAT","ANT","BAT"],"words":["CAT","BAT","ANT"]}
+                """);
+        importer.importFile(file);
+        mvcAt("2038-01-01T12:00:00Z").perform(get("/api/weekly/2038-01-01"))
+                .andExpect(jsonPath("$.words.length()").value(3));
+        mvcAt("2038-01-29T12:00:00Z").perform(get("/api/weekly/2038-01-01"))
+                .andExpect(jsonPath("$.words.length()").value(2))
+                .andExpect(jsonPath("$.words[0]").value("ANT"))
+                .andExpect(jsonPath("$.words[1]").value("BAT"));
+    }
+
+    @Test
     void returnsCurrentWeeklyAppearanceWithoutSolution(@TempDir Path directory) throws Exception {
         Path file = directory.resolve("weekly-test.json");
         Files.writeString(file, """

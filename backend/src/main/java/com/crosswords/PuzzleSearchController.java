@@ -33,7 +33,7 @@ public class PuzzleSearchController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         var account = access.requireSubscriber(authentication);
-        if (!Set.of("", "crossword", "story", "riddle").contains(type)
+        if (!Set.of("", "crossword", "story", "riddle", "wordsearch").contains(type)
                 || !Set.of("all", "yes", "no").contains(completed)
                 || !Set.of("recent", "likes", "incomplete").contains(sort)
                 || page < 0 || page > 1000000 || size < 1 || size > 100 || name.length() > 240) {

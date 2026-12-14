@@ -10,7 +10,7 @@ function loadProgress(key) {
   }
 }
 
-export default function Riddle({ puzzle, onSignIn, onCompletionChange, like }) {
+export default function Riddle({ puzzle, onCompletionChange, like }) {
   const storageKey = `riddle:weekly:${puzzle.appearanceDate}:${puzzle.puzzleId}`
   const [progress, setProgress] = useState(() => loadProgress(storageKey))
   const [message, setMessage] = useState('')
@@ -198,11 +198,6 @@ export default function Riddle({ puzzle, onSignIn, onCompletionChange, like }) {
     </div>
     </div>
     <p className="riddle-legend"><span>Tap a helper letter:</span> unmarked → <strong>+ in</strong> → <span className="legend-out">× out</span> → unmarked.</p>
-    {preview && <div className="archive-notice">
-      <h2>This riddle is in preview</h2><p>Its four-week free period has ended. Only selected clues are shown.</p>
-      <a className="primary-button" href="/">Play the latest weekly</a>{' '}
-      <button className="share-button" type="button" onClick={onSignIn}>Log in / register</button>
-    </div>}
     <form onSubmit={checkAnswers}>
       <div className="riddle-cards">
         {puzzle.riddles.map((riddle, riddleIndex) => <section className="riddle-card" key={riddle.id} aria-labelledby={`heading-${riddle.id}`}>
@@ -230,7 +225,7 @@ export default function Riddle({ puzzle, onSignIn, onCompletionChange, like }) {
       </section>}
       <div className="puzzle-actions">
         {completed
-          ? <button className="primary-button" type="button" onClick={retryPuzzle}>Retry</button>
+          ? <button className="primary-button retry-button" type="button" onClick={retryPuzzle}>Retry</button>
           : !preview && <button className="primary-button" type="submit" disabled={busy}>{busy ? 'Checking…' : 'Check answers'}</button>}
         {message && <p role="status">{message}</p>}
         {!completed && <div role="status">{feedback.map((item) => <p key={item.part}>{item.message}</p>)}</div>}

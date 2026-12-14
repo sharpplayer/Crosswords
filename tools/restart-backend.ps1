@@ -24,7 +24,9 @@ function Get-ManagedProcess($State) {
         throw 'Recorded PID now belongs to another process. Refusing to stop it.'
     }
     $details = Get-CimInstance Win32_Process -Filter "ProcessId = $($State.pid)"
-    if ($candidate.ProcessName -ne 'java' -or -not $details.CommandLine.Contains($State.jar)) {
+    if ($candidate.ProcessName -ne 'java' -or ($null -ne $details -and
+            -not [string]::IsNullOrEmpty($details.CommandLine) -and
+            -not $details.CommandLine.Contains($State.jar))) {
         throw 'Recorded process is not the managed backend. Refusing to stop it.'
     }
     return $candidate

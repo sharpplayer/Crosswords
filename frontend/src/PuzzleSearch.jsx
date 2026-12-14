@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-const puzzleTypeNames = { crossword: 'Crossword', riddle: 'Riddle', story: 'Story Crossword' }
+const puzzleTypeNames = { crossword: 'Crossword', riddle: 'Riddle', story: 'Story Crossword', wordsearch: 'Wordsearch' }
 
 export default function PuzzleSearch({ account, onSignIn }) {
   const [filters, setFilters] = useState({ name: '', type: '', completed: 'all', sort: 'recent', page: 0 })
@@ -39,7 +39,7 @@ export default function PuzzleSearch({ account, onSignIn }) {
       <div className="search-filters">
         <label>Name contains<input type="search" maxLength={240} value={filters.name} onChange={event => update('name', event.target.value)} placeholder="Search puzzle names" /></label>
         <label>Type<select value={filters.type} onChange={event => update('type', event.target.value)}>
-          <option value="">All types</option><option value="crossword">Crossword</option><option value="story">Story Crossword</option><option value="riddle">Riddle</option>
+          <option value="">All types</option><option value="crossword">Crossword</option><option value="story">Story Crossword</option><option value="riddle">Riddle</option><option value="wordsearch">Wordsearch</option>
         </select></label>
         <label>My completion<select value={filters.completed} onChange={event => update('completed', event.target.value)}>
           <option value="all">All puzzles</option><option value="yes">Completed by me</option><option value="no">Not completed by me</option>
@@ -55,6 +55,9 @@ export default function PuzzleSearch({ account, onSignIn }) {
           <a href={puzzle.url}><strong>{puzzle.title}</strong><span>{puzzleTypeNames[puzzle.type] || puzzle.type} · {puzzle.completed ? 'Completed' : 'Not completed'}</span>
             {account.admin && <span>{puzzle.likes} likes · {puzzle.completions} completions</span>}
           </a>
+          {account.admin && <a className="expired-preview-link" href={`${puzzle.url}?expiredPreview=true`} aria-label={`Preview ${puzzle.title} in expired mode`} title="Preview expired mode">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>
+          </a>}
         </li>)}</ul>
         {result.total === 0 && <p>No puzzles match these filters.</p>}
         <nav className="search-pagination" aria-label="Search pages">

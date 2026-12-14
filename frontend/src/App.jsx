@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import Crossword from './Crossword'
+import ArchiveNotice from './ArchiveNotice'
 import Riddle from './Riddle'
+import Wordsearch from './Wordsearch'
 import PuzzleSearch from './PuzzleSearch'
 import PuzzleLike, { usePuzzleLike } from './PuzzleLike'
 
 export default function App() {
   const isSearch = window.location.pathname === '/search'
   const directId = window.location.pathname.match(/^\/puzzles\/([a-f0-9-]+)$/i)?.[1]
+  const expiredPreview = directId && new URLSearchParams(window.location.search).get('expiredPreview') === 'true'
   const [isOpen, setIsOpen] = useState(false)
   const [showEmail, setShowEmail] = useState(false)
   const [email, setEmail] = useState('')
@@ -53,7 +56,7 @@ export default function App() {
           if (!featured.ok) throw new Error('No weekly puzzle is available yet.')
           appearanceDate = (await featured.json()).appearanceDate
         }
-        const response = await fetch(directId ? `/api/puzzles/${directId}` : `/api/weekly/${appearanceDate}`, { signal: controller.signal })
+        const response = await fetch(directId ? `/api/puzzles/${directId}${expiredPreview ? '?expiredPreview=true' : ''}` : `/api/weekly/${appearanceDate}`, { signal: controller.signal })
         if (!response.ok) throw new Error(directId && [401, 403].includes(response.status) ? 'Sign in with an active subscription to open this puzzle.' : 'This puzzle is unavailable.')
         setWeeklyPuzzle(await response.json())
       } catch (error) {
@@ -62,7 +65,7 @@ export default function App() {
     }
     load()
     return () => controller.abort()
-  }, [verifyToken, isSearch, directId, account])
+  }, [verifyToken, isSearch, directId, expiredPreview, account])
 
   useEffect(() => {
     if (isOpen) {
@@ -205,6 +208,7 @@ export default function App() {
           </button>
         </div>
       </header>
+      {weeklyPuzzle?.access === 'PREVIEW' && <ArchiveNotice onSignIn={() => setIsOpen(true)} />}
       {shareMessage && <p className="header-message" role="status">{shareMessage}</p>}
 
       {verifyToken ? (
@@ -218,9 +222,11 @@ export default function App() {
           {message && <p className="status-message" role="status">{message}</p>}
         </main>
       ) : isSearch ? <PuzzleSearch account={account} onSignIn={() => setIsOpen(true)} /> : <main>
-        {weeklyPuzzle ? (weeklyPuzzle.type === 'riddle'
-          ? <Riddle key={weeklyPuzzle.appearanceDate} puzzle={weeklyPuzzle} onSignIn={() => setIsOpen(true)} onCompletionChange={setCompleted} like={like} />
-          : <Crossword key={weeklyPuzzle.appearanceDate} puzzle={weeklyPuzzle} onSignIn={() => setIsOpen(true)} onCompletionChange={setCompleted} like={like} />) : (
+        {weeklyPuzzle ? (weeklyPuzzle.type === 'wordsearch'
+        ? <Wordsearch key={`${weeklyPuzzle.puzzleId}:${weeklyPuzzle.access}`} puzzle={weeklyPuzzle} onCompletionChange={setCompleted} like={like} />
+          : weeklyPuzzle.type === 'riddle'
+          ? <Riddle key={weeklyPuzzle.appearanceDate} puzzle={weeklyPuzzle} onCompletionChange={setCompleted} like={like} />
+          : <Crossword key={weeklyPuzzle.appearanceDate} puzzle={weeklyPuzzle} onCompletionChange={setCompleted} like={like} />) : (
           <section className="weekly-empty">
             <p className="eyebrow">Weekly crossword</p>
             <h1>{weeklyError || 'Loading this week’s puzzle…'}</h1>

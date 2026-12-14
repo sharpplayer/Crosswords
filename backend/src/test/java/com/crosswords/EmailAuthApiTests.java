@@ -64,7 +64,8 @@ class EmailAuthApiTests {
 
         mvc.perform(get("/api/account/me").session(session))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.email").value("reader@example.com"));
+                .andExpect(jsonPath("$.email").value("reader@example.com"))
+                .andExpect(jsonPath("$.subscriptionType").value("standard"));
 
         mvc.perform(post("/api/account/logout").session(session))
                 .andExpect(status().isNoContent());

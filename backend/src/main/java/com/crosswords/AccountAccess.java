@@ -45,9 +45,9 @@ public class AccountAccess {
         } else {
             return null;
         }
-        return jdbc.query("SELECT email, subscription_ends_at, is_admin FROM accounts WHERE id = ?", (rs, row) -> {
+        return jdbc.query("SELECT email, subscription_ends_at, subscription_type, is_admin FROM accounts WHERE id = ?", (rs, row) -> {
             OffsetDateTime end = rs.getObject("subscription_ends_at", OffsetDateTime.class);
-            return new Access(rs.getString("email"), end, rs.getBoolean("is_admin"),
+            return new Access(rs.getString("email"), end, rs.getString("subscription_type"), rs.getBoolean("is_admin"),
                     end != null && end.toInstant().isAfter(clock.instant()));
         }, id).stream().findFirst().orElse(null);
     }
@@ -72,10 +72,11 @@ public class AccountAccess {
         Access access = find(authentication);
         Map<String, Object> fields = new HashMap<>();
         fields.put("subscriptionEndsAt", access == null ? null : access.endsAt());
+        fields.put("subscriptionType", access == null ? null : access.subscriptionType());
         fields.put("subscriber", access != null && access.subscriber());
         fields.put("admin", access != null && access.admin());
         return fields;
     }
 
-    record Access(String email, OffsetDateTime endsAt, boolean admin, boolean subscriber) { }
+    record Access(String email, OffsetDateTime endsAt, String subscriptionType, boolean admin, boolean subscriber) { }
 }

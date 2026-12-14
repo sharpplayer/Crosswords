@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 export default function CompletionDialog({ puzzle, count, onClose, like }) {
   const dialog = useRef(null)
   const [message, setMessage] = useState('')
-  const kind = puzzle.type === 'story' ? 'story puzzle' : puzzle.type === 'riddle' ? 'riddle' : 'crossword'
+  const kind = puzzle.type === 'story' ? 'story puzzle' : puzzle.type === 'riddle' ? 'riddle' : puzzle.type === 'wordsearch' ? 'wordsearch' : 'crossword'
   const text = `I solved “${puzzle.title}”! Can you solve this ${kind} too?`
   const url = `${window.location.origin}${puzzle.appearanceDate ? `/weekly/${puzzle.appearanceDate}` : `/puzzles/${puzzle.puzzleId}`}`
 
