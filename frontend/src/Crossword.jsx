@@ -1,3 +1,4 @@
+import CompletionDialog from './CompletionDialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import StoryClues from './StoryClues'
 import StoryCharacters from './StoryCharacters'
@@ -55,7 +56,7 @@ function savedCompletion(date) {
   }
 }
 
-export default function Crossword({ puzzle, onSignIn }) {
+export default function Crossword({ puzzle, onSignIn, onCompletionChange, like }) {
   const { grid, clues, appearanceDate, access } = puzzle
   const isStory = puzzle.type === 'story'
   const [characterSlots, setCharacterSlots] = useState(() => {
@@ -73,11 +74,16 @@ export default function Crossword({ puzzle, onSignIn }) {
   const [letters, setLetters] = useState(() => savedLetters(appearanceDate))
   const [selection, setSelection] = useState(null)
   const [completed, setCompleted] = useState(() => savedCompletion(appearanceDate))
+
+  useEffect(() => {
+    onCompletionChange(completed)
+  }, [completed, onCompletionChange])
+
   const [busy, setBusy] = useState(false)
+  const [completionPrompt, setCompletionPrompt] = useState(null)
   const revision = useRef(0)
   const [check, setCheck] = useState('')
   const [feedback, setFeedback] = useState([])
-  const [shareMessage, setShareMessage] = useState('')
   const [mobileKeyboard, setMobileKeyboard] = useState(() => window.matchMedia('(max-width: 620px)').matches)
   const [focusedCell, setFocusedCell] = useState(null)
   const [keyboardDismissed, setKeyboardDismissed] = useState(false)
@@ -249,6 +255,7 @@ export default function Crossword({ puzzle, onSignIn }) {
       if (revision.current !== checkedRevision) return
       setFeedback(result.feedback || [])
       if (result.complete && result.correct) {
+        setCompletionPrompt({ count: result.completionCount })
         setCompleted(true)
         setFocusedCell(null)
       }
@@ -262,22 +269,10 @@ export default function Crossword({ puzzle, onSignIn }) {
     }
   }
 
-  async function sharePuzzle() {
-    const url = `${window.location.origin}/weekly/${appearanceDate}`
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: puzzle.title, text: 'Try this week’s crossword', url })
-      } else {
-        await navigator.clipboard.writeText(url)
-        setShareMessage('Puzzle link copied.')
-      }
-    } catch {
-      setShareMessage('Share cancelled or unavailable.')
-    }
-  }
-
   return (
     <section className="play-area" aria-labelledby="puzzle-title">
+      <div className="puzzle-intro">
+      <div className="puzzle-intro-text">
       <div className="play-heading">
         <div>
           <p className="eyebrow">Weekly {isStory ? 'story' : 'crossword'} · {appearanceDate}</p>
@@ -285,6 +280,8 @@ export default function Crossword({ puzzle, onSignIn }) {
         </div>
       </div>
       {puzzle.note?.trim() && <p className="puzzle-note">{puzzle.note}</p>}
+      </div>
+      </div>
       {access === 'PREVIEW' && (
         <div className="archive-notice">
           <h2>Some clues are now for subscribers</h2>
@@ -388,13 +385,12 @@ export default function Crossword({ puzzle, onSignIn }) {
             {completed
               ? <button className="primary-button" type="button" onClick={retryPuzzle}>Retry</button>
               : access !== 'PREVIEW' && <button className="primary-button" type="button" disabled={busy} onClick={checkAnswers}>{busy ? 'Checking…' : 'Check answers'}</button>}
-            <button className="share-button" type="button" onClick={sharePuzzle}>Share puzzle</button>
           </div>
           {check && <p role="status">{check}</p>}
           {!completed && <div role="status">{feedback.map((item) => <p key={item.part}>{item.message}</p>)}</div>}
-          {shareMessage && <p role="status">{shareMessage}</p>}
         </div>
       </div>
+    {completionPrompt && <CompletionDialog like={like} puzzle={puzzle} count={completionPrompt.count} onClose={() => setCompletionPrompt(null)} />}
     </section>
   )
 }

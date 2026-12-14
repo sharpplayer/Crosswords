@@ -170,3 +170,52 @@ h2 { font-size: 36px; margin: 8px 0 14px; }
 .story-names .story-tile:disabled { opacity: 1; }
 .play-cell.check-error, .play-cell.check-error:focus-within, .riddle-answer-box.check-error { box-shadow: inset 0 0 0 3px #b3261e; background-color: #ffe5e2; }
 .riddle-clue-row.check-clue-error { border-left: 3px solid #b3261e; background-color: #fff0ee; }
+.puzzle-intro { display: flex; align-items: center; gap: 16px; }
+.puzzle-intro-text { flex: 1; min-width: 0; }
+.puzzle-like { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin: 0; }
+.puzzle-social-actions { flex: none; max-width: 180px; }
+.puzzle-social-buttons { display: flex; align-items: flex-start; gap: 8px; }
+.share-button.puzzle-icon-button { display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 10px; }
+.puzzle-icon-button svg { width: 22px; height: 22px; }
+.puzzle-icon-button:focus-visible { outline: 3px solid #b87732; outline-offset: 3px; }
+.puzzle-icon-button:disabled { opacity: .55; cursor: wait; }
+.puzzle-social-actions > p { font-size: 13px; overflow-wrap: anywhere; }
+.puzzle-like p { max-width: 140px; font-size: 13px; overflow-wrap: anywhere; }
+.puzzle-like button[aria-pressed="true"] { color: #8b243e; background: #fcebf0; }
+
+.completion-dialog { width: min(520px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; border: 0; border-radius: 20px; padding: 28px; background: #fffdf8; color: #22332f; box-shadow: 0 24px 80px #071b1a55; }
+.completion-dialog::backdrop { background: #142d2bd1; }
+.completion-dialog h2 { font-size: 30px; }
+.completion-dialog p { line-height: 1.5; }
+.success-share-text { padding: 16px; border-radius: 10px; background: #e9eee3; overflow-wrap: anywhere; }
+.success-share-text a { color: #193f39; }
+.completion-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* Keep puzzle controls together beside the title, wrapping on narrow screens. */
+.site-header { gap: 16px; flex-wrap: wrap; }
+.brand { flex: 1 1 220px; min-width: 0; }
+.brand-mark { flex: none; }
+.header-actions { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
+.account-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; white-space: nowrap; }
+.account-button svg { width: 22px; height: 22px; }
+.account-button.puzzle-icon-button { width: 44px; padding: 10px; background: #e8f1fc; }
+.account-button.puzzle-icon-button:hover, .account-button.puzzle-icon-button:focus-visible { background: #d3e5f8; }
+.completion-icon { display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 10px; border: 1px solid #193f39; border-radius: 999px; color: #78857c; }
+.completion-icon.is-completed { color: #16a34a; background: #e8f7ed; }
+.header-actions .puzzle-like { position: relative; }
+.header-actions .puzzle-like p { position: absolute; z-index: 6; top: 100%; right: 0; width: 220px; max-width: calc(100vw - 32px); padding: 12px; background: #fff0d7; border-radius: 8px; box-shadow: 0 4px 16px #193f3923; }
+.header-message { max-width: 1180px; margin: 0 auto 12px; padding: 0 32px; color: #193f39; font-size: 14px; }
+.account-name { overflow-wrap: anywhere; }
+@media (max-width: 620px) {
+  .site-header { gap: 8px; }
+  .brand { flex-basis: 180px; }
+  .header-actions { gap: 4px; }
+  .header-message { padding: 0 12px; }
+}
+
+.completion-like-prompt { padding: 16px; margin: 20px 0; background: #f5f0e7; border-radius: 12px; }
+.completion-like-prompt > p { margin: 0 0 12px; }
+.completion-like-prompt .puzzle-like { align-items: flex-start; }
+.completion-like-prompt .puzzle-like p { max-width: none; margin-bottom: 0; }
+.puzzle-like-label { display: inline-flex; align-items: center; gap: 8px; white-space: normal; text-align: left; }
+.puzzle-like-label svg { width: 22px; height: 22px; flex: none; }

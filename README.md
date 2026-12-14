@@ -74,11 +74,13 @@ A crossword definition contains its grid and clues. API responses are built for 
 
 ## Accounts and progress
 
+Signed-in users can like or unlike each puzzle. The button shows only their own state; like counts are private and can support future search ordering. Likes follow the puzzle across weekly appearances. See [puzzle likes](docs/puzzle-likes.md) for storage and API details.
+
 Visitors can play without an account and keep progress in browser storage on that device. Signed-in users can keep progress in their account across devices; a paid subscription grants access to daily puzzles and restricted clues. Registration and subscription are separate choices.
 
 Sign-in options are Google and one-time email links. One-time credentials are short-lived, single-use, and cleaned up after expiry. Reminder opt-in is separate from sign-in and payment. Sharing puzzle links and completion messages is available to all players.
 
-Google sign-in uses Spring Security OAuth2 login with the `oauth` profile. Email sign-in stores accounts and one-time token hashes in PostgreSQL and creates a browser session after a user confirms the emailed link. Google account records and progress syncing have not been implemented yet.
+Google sign-in uses Spring Security OAuth2 login with the `oauth` profile. Email sign-in stores accounts and one-time token hashes in PostgreSQL and creates a browser session after a user confirms the emailed link. Puzzle likes resolve Google users with verified email addresses to stored accounts. Account-backed progress syncing has not been implemented yet.
 
 ### PostgreSQL and Flyway
 

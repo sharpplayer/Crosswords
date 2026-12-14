@@ -58,17 +58,42 @@ class WeeklyPuzzleApiTests {
                 .andExpect(jsonPath("$.clues.note").value("All answers are from NIV"))
                 .andExpect(jsonPath("$.clues.across['1']").value("First"))
                 .andExpect(jsonPath("$.solution").doesNotExist());
-        mvc.perform(post("/api/weekly/2031-05-02/check")
+        var solved = mvc.perform(post("/api/weekly/2031-05-02/check")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"rows\":[\"CAT\",\"A#O\",\"TEN\"]}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.complete").value(true))
-                .andExpect(jsonPath("$.correct").value(true));
+                .andExpect(jsonPath("$.correct").value(true))
+                .andExpect(jsonPath("$.completionCount").value(1))
+                .andReturn().getResponse();
+        var guest = solved.getCookie("puzzle_solver");
+        org.junit.jupiter.api.Assertions.assertNotNull(guest);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post("/api/weekly/2031-05-02/check").cookie(guest)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"rows\":[\"CAT\",\"A#O\",\"TEN\"]}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.completionCount").value(1));
+        }
+        var account = new EmailAccount(java.util.UUID.randomUUID(), "completion@example.test");
+        var auth = org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(
+                account, null, java.util.List.of());
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post("/api/weekly/2031-05-02/check").principal(auth)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"rows\":[\"CAT\",\"A#O\",\"TEN\"]}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.completionCount").value(2));
+        }
         mvc.perform(post("/api/weekly/2031-05-02/check")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"rows\":[\"BAT\",\"A#O\",\"TEN\"]}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.correct").value(false));
+                .andExpect(jsonPath("$.correct").value(false))
+                .andExpect(jsonPath("$.completionCount").doesNotExist());
+        org.junit.jupiter.api.Assertions.assertEquals(2, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM puzzle_completions WHERE puzzle_id = ?", Integer.class,
+                java.util.UUID.fromString("c464ad50-0cbc-4db7-a11d-f7c568034f50")));
         MockMvc archived = mvcAt("2031-05-30T12:00:00Z");
         archived.perform(get("/api/weekly/2031-05-02"))
                 .andExpect(status().isOk())

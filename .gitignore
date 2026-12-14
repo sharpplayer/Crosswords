@@ -12,5 +12,6 @@ __pycache__/
 /puzzles/
 
 .mobile-codex-uploads/
+.mobile-codex-runtime/
 
 .backend-runtime/

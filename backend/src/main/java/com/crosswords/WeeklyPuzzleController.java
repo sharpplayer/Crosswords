@@ -1,6 +1,9 @@
 package com.crosswords;
 
 import java.io.IOException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.security.core.Authentication;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -108,7 +111,8 @@ public class WeeklyPuzzleController {
 
     @PostMapping("/api/weekly/{date}/check")
     ResponseEntity<Map<String, Object>> checkWeekly(
-            @PathVariable LocalDate date, @RequestBody CheckRequest request) throws IOException {
+            @PathVariable LocalDate date, @RequestBody CheckRequest request, Authentication authentication,
+            HttpServletRequest httpRequest, HttpServletResponse httpResponse) throws IOException {
         if (date.isAfter(today()) || date.isBefore(today().minusDays(27))) {
             return ResponseEntity.notFound().build();
         }
@@ -123,7 +127,7 @@ public class WeeklyPuzzleController {
         }
         JsonNode definition = mapper.readTree(solutions.get(0));
         if ("riddle".equals(definition.path("type").asText())) {
-            return RiddleDefinition.check(definition, request.answers(), request.linkAnswer());
+            return recordCompletion(date, RiddleDefinition.check(definition, request.answers(), request.linkAnswer()), authentication, httpRequest, httpResponse);
         }
         JsonNode solution = definition.path("solution");
         if (!solution.isArray()) {
@@ -175,7 +179,19 @@ public class WeeklyPuzzleController {
                             : "Complete the character names in the spaces provided.")
                             : correct ? "The character names are correct." : "The letters are all placed. Try rearranging the names.", List.of()));
         }
-        return ResponseEntity.ok(CheckFeedback.response(feedback));
+        return recordCompletion(date, ResponseEntity.ok(CheckFeedback.response(feedback)), authentication, httpRequest, httpResponse);
+    }
+
+    private ResponseEntity<Map<String, Object>> recordCompletion(LocalDate date, ResponseEntity<Map<String, Object>> result,
+            Authentication authentication, HttpServletRequest request, HttpServletResponse response) {
+        Map<String, Object> body = result.getBody();
+        if (result.getStatusCode().is2xxSuccessful() && body != null
+                && Boolean.TRUE.equals(body.get("complete")) && Boolean.TRUE.equals(body.get("correct"))) {
+            Map<String, Object> counted = new HashMap<>(body);
+            counted.put("completionCount", new PuzzleCompletions(jdbc, clock).record(date, authentication, request, response));
+            return ResponseEntity.ok(counted);
+        }
+        return result;
     }
 
     private LocalDate today() {

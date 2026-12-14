@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Crossword from './Crossword'
 import Riddle from './Riddle'
+import PuzzleLike, { usePuzzleLike } from './PuzzleLike'
 
 export default function App() {
   const [isOpen, setIsOpen] = useState(false)
@@ -17,7 +18,10 @@ export default function App() {
   const [account, setAccount] = useState(null)
   const [weeklyPuzzle, setWeeklyPuzzle] = useState(null)
   const [weeklyError, setWeeklyError] = useState('')
+  const [completed, setCompleted] = useState(false)
+  const [shareMessage, setShareMessage] = useState('')
   const dialogRef = useRef(null)
+  const like = usePuzzleLike({ puzzleId: weeklyPuzzle?.puzzleId, account, onSignIn: () => setIsOpen(true) })
 
   useEffect(() => {
     fetch('/api/account/providers')
@@ -137,6 +141,23 @@ export default function App() {
     }
   }
 
+  async function sharePuzzle() {
+    setShareMessage('')
+    const url = `${window.location.origin}/weekly/${weeklyPuzzle.appearanceDate}`
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: weeklyPuzzle.title, text: 'Try this week’s puzzle', url })
+      } else {
+        await navigator.clipboard.writeText(url)
+        setShareMessage('Puzzle link copied.')
+      }
+    } catch (error) {
+      if (error.name !== 'AbortError') {
+        setShareMessage('Could not share the puzzle. Copy the link from your address bar instead.')
+      }
+    }
+  }
+
   return (
     <div className="site-shell">
       <header className="site-header">
@@ -144,10 +165,31 @@ export default function App() {
           <span className="brand-mark" aria-hidden="true">✣</span>
           <span>{weeklyPuzzle?.title || 'Crosswords'}</span>
         </div>
-        <button className="login-button" type="button" onClick={() => setIsOpen(true)}>
-          {account ? account.name || account.email || 'Account' : 'Log in / Register'}
-        </button>
+        <div className="header-actions" role="group" aria-label="Puzzle and account">
+          {weeklyPuzzle && !verifyToken && <>
+            <PuzzleLike like={like} />
+            <button className="share-button puzzle-icon-button" type="button" onClick={sharePuzzle} aria-label="Share puzzle" title="Share puzzle">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 15V3m-4 4 4-4 4 4M5 11v9h14v-9" />
+              </svg>
+            </button>
+            <span className={`completion-icon puzzle-icon-button${completed ? ' is-completed' : ''}`} role="img" aria-label={completed ? 'Puzzle completed' : 'Puzzle not yet completed'} title={completed ? 'Puzzle completed' : 'Puzzle not yet completed'}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill={completed ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <path d="m7.5 12 3 3 6-6" stroke={completed ? '#fffdf8' : 'currentColor'} />
+              </svg>
+            </span>
+          </>}
+          <button className={`login-button account-button${account ? ' puzzle-icon-button' : ''}`} type="button" onClick={() => setIsOpen(true)} aria-label={account ? 'Your account' : 'Log in or register'} title={account ? 'Your account' : 'Log in or register'}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M4 21v-2a8 8 0 0 1 16 0v2" />
+            </svg>
+            {!account && <span>Log in</span>}
+          </button>
+        </div>
       </header>
+      {shareMessage && <p className="header-message" role="status">{shareMessage}</p>}
 
       {verifyToken ? (
         <main className="verify-page">
@@ -161,8 +203,8 @@ export default function App() {
         </main>
       ) : <main>
         {weeklyPuzzle ? (weeklyPuzzle.type === 'riddle'
-          ? <Riddle key={weeklyPuzzle.appearanceDate} puzzle={weeklyPuzzle} onSignIn={() => setIsOpen(true)} />
-          : <Crossword key={weeklyPuzzle.appearanceDate} puzzle={weeklyPuzzle} onSignIn={() => setIsOpen(true)} />) : (
+          ? <Riddle key={weeklyPuzzle.appearanceDate} puzzle={weeklyPuzzle} onSignIn={() => setIsOpen(true)} onCompletionChange={setCompleted} like={like} />
+          : <Crossword key={weeklyPuzzle.appearanceDate} puzzle={weeklyPuzzle} onSignIn={() => setIsOpen(true)} onCompletionChange={setCompleted} like={like} />) : (
           <section className="weekly-empty">
             <p className="eyebrow">Weekly crossword</p>
             <h1>{weeklyError || 'Loading this week’s puzzle…'}</h1>
@@ -192,7 +234,8 @@ export default function App() {
           >
             <button className="close-button" type="button" aria-label="Close" onClick={closeDialog}>×</button>
             <p className="eyebrow">Your account</p>
-            <h2 id="sign-in-title">Log in or register</h2>
+            <h2 id="sign-in-title">{account ? 'Your account' : 'Log in or register'}</h2>
+            {account && <p className="account-name">{account.name || account.email}</p>}
             <p className="dialog-intro">{account ? `Signed in with ${account.provider}.` : 'Choose how to sign in. You can play weekly puzzles without an account.'}</p>
 
             {account ? (

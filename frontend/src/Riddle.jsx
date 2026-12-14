@@ -1,3 +1,4 @@
+import CompletionDialog from './CompletionDialog'
 import { useEffect, useRef, useState } from 'react'
 
 function loadProgress(key) {
@@ -9,12 +10,13 @@ function loadProgress(key) {
   }
 }
 
-export default function Riddle({ puzzle, onSignIn }) {
+export default function Riddle({ puzzle, onSignIn, onCompletionChange, like }) {
   const storageKey = `riddle:weekly:${puzzle.appearanceDate}:${puzzle.puzzleId}`
   const [progress, setProgress] = useState(() => loadProgress(storageKey))
   const [message, setMessage] = useState('')
   const [feedback, setFeedback] = useState([])
   const [busy, setBusy] = useState(false)
+  const [completionPrompt, setCompletionPrompt] = useState(null)
   const [storageWarning, setStorageWarning] = useState(false)
   const [mobileKeyboard, setMobileKeyboard] = useState(() => window.matchMedia('(max-width: 620px), (pointer: coarse)').matches)
   const [activeBox, setActiveBox] = useState(null)
@@ -23,6 +25,11 @@ export default function Riddle({ puzzle, onSignIn }) {
   const revision = useRef(0)
   const preview = puzzle.access === 'PREVIEW'
   const completed = progress.completed === true
+
+  useEffect(() => {
+    onCompletionChange(completed)
+  }, [completed, onCompletionChange])
+
   const linkLength = puzzle.link?.wordLengths.reduce((sum, length) => sum + length, 0) || 0
 
   useEffect(() => {
@@ -167,6 +174,7 @@ export default function Riddle({ puzzle, onSignIn }) {
       if (revision.current === checkedRevision) {
         setFeedback(result.feedback || [])
         if (result.complete && result.correct) {
+          setCompletionPrompt({ count: result.completionCount })
           setProgress((current) => ({ ...current, completed: true }))
           setActiveBox(null)
         }
@@ -182,9 +190,13 @@ export default function Riddle({ puzzle, onSignIn }) {
   }
 
   return <section className="play-area riddle-area" aria-labelledby="riddle-title">
+    <div className="puzzle-intro">
+    <div className="puzzle-intro-text">
     <p className="eyebrow">Weekly riddle · {puzzle.appearanceDate}</p>
     <h1 id="riddle-title" className="visually-hidden">{puzzle.title}</h1>
     {puzzle.note && <p className="riddle-instructions">{puzzle.note}</p>}
+    </div>
+    </div>
     <p className="riddle-legend"><span>Tap a helper letter:</span> unmarked → <strong>+ in</strong> → <span className="legend-out">× out</span> → unmarked.</p>
     {preview && <div className="archive-notice">
       <h2>This riddle is in preview</h2><p>Its four-week free period has ended. Only selected clues are shown.</p>
@@ -244,5 +256,6 @@ export default function Riddle({ puzzle, onSignIn }) {
         ))}
       </div>
     )}
+    {completionPrompt && <CompletionDialog like={like} puzzle={puzzle} count={completionPrompt.count} onClose={() => setCompletionPrompt(null)} />}
   </section>
 }
