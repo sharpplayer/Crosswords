@@ -50,7 +50,7 @@ public class WeeklyPuzzleController {
                 SELECT w.starts_on, p.id, p.title, p.type, p.slug
                 FROM weekly_appearances w
                 JOIN crossword_puzzles p ON p.id = w.puzzle_id
-                WHERE w.starts_on BETWEEN ? AND ?
+                WHERE w.starts_on BETWEEN ? AND ? AND NOT p.under_test
                 ORDER BY w.starts_on DESC
                 LIMIT 1
                 """, (result, row) -> {
@@ -71,48 +71,46 @@ public class WeeklyPuzzleController {
             return ResponseEntity.notFound().build();
         }
         boolean archived = date.isBefore(today().minusDays(27)) && !access.subscribed(authentication);
-        List<UUID> ids = jdbc.query("SELECT puzzle_id FROM weekly_appearances WHERE starts_on = ?",
-                (rs, row) -> rs.getObject(1, UUID.class), date);
+        List<UUID> ids = releasedWeeklyIds(date);
         if (ids.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
-        return puzzle(ids.get(0), date, archived);
+        return puzzle(ids.get(0), date, archived, true, false);
     }
 
     @GetMapping("/api/puzzles/{puzzleId}")
     ResponseEntity<Map<String, Object>> directPuzzle(@PathVariable UUID puzzleId,
             @RequestParam(defaultValue = "false") boolean expiredPreview, Authentication authentication) throws IOException {
-        AccountAccess.Access account = access.requireSubscriber(authentication);
+        AccountAccess.Access account = access.requireLibraryAccount(authentication);
         if (expiredPreview && !account.admin()) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
-        return puzzle(puzzleId, null, expiredPreview);
+        return puzzle(puzzleId, null, expiredPreview, account.canPlayReleased(), account.canTest());
     }
 
-    private ResponseEntity<Map<String, Object>> puzzle(UUID puzzleId, LocalDate date, boolean archived) {
+    private ResponseEntity<Map<String, Object>> puzzle(UUID puzzleId, LocalDate date, boolean archived,
+            boolean releasedAllowed, boolean underTestAllowed) {
         List<Map<String, Object>> puzzles = jdbc.query("""
-                SELECT p.id, p.type, p.slug, p.title, p.definition
+                SELECT p.id, p.type, p.slug, p.title, p.definition, p.under_test
                 FROM crossword_puzzles p
-                WHERE p.id = ?
+                WHERE p.id = ? AND CASE WHEN p.under_test THEN ? ELSE ? END
                 """, (result, row) -> {
                     JsonNode definition = mapper.readTree(result.getString("definition"));
-                    if ("riddle".equals(result.getString("type"))) {
-                        Map<String, Object> response = new HashMap<>(Map.of(
-                                "appearanceDate", date == null ? "" : date, "puzzleId", result.getObject("id"),
-                                "type", "riddle", "slug", result.getString("slug"),
-                                "title", result.getString("title"), "access", archived ? "PREVIEW" : "FULL"));
+                    String type = result.getString("type");
+                    Map<String, Object> response = new HashMap<>(Map.of(
+                            "appearanceDate", date == null ? "" : date,
+                            "puzzleId", result.getObject("id"),
+                            "type", type,
+                            "slug", result.getString("slug"),
+                            "title", result.getString("title"),
+                            "access", archived ? "PREVIEW" : "FULL",
+                            "underTest", result.getBoolean("under_test")));
+                    if ("riddle".equals(type)) {
                         response.putAll(RiddleDefinition.publicFields(definition, archived));
                         return response;
                     }
-                    if ("wordsearch".equals(result.getString("type"))) {
-                        Map<String, Object> response = new HashMap<>();
-                        response.put("appearanceDate", date == null ? "" : date);
-                        response.put("puzzleId", result.getObject("id"));
-                        response.put("type", "wordsearch");
-                        response.put("slug", result.getString("slug"));
-                        response.put("title", result.getString("title"));
-                        response.put("access", archived ? "PREVIEW" : "FULL");
-                        response.put("grid", definition.path("grid"));
+                    response.put("grid", definition.path("grid"));
+                    if ("wordsearch".equals(type)) {
                         JsonNode words = definition.path("words");
                         response.put("words", archived
                                 ? words.values().stream().map(JsonNode::asText).sorted().limit(2).toList()
@@ -127,23 +125,18 @@ public class WeeklyPuzzleController {
                     Object visibleClues = archived
                             ? archivedClues(definition.path("clues"), definition.path("archiveClues"))
                             : definition.path("clues");
-                    Map<String, Object> response = new HashMap<>(Map.<String, Object>of(
-                            "appearanceDate", date == null ? "" : date,
-                            "puzzleId", result.getObject("id"),
-                            "type", result.getString("type"),
-                            "slug", result.getString("slug"),
-                            "title", result.getString("title"),
-                            "access", archived ? "PREVIEW" : "FULL",
-                            "grid", definition.path("grid"),
-                            "clues", visibleClues));
+                    response.put("clues", visibleClues);
                     if (definition.has("note")) {
                         response.put("note", definition.path("note").asText());
                     }
-                    if ("story".equals(result.getString("type"))) {
+                    if ("tangle".equals(type)) {
+                        response.put("choices", definition.path("choices"));
+                    }
+                    if ("story".equals(type)) {
                         response.putAll(StoryDefinition.publicFields(definition, archived));
                     }
                     return response;
-                }, puzzleId);
+                }, puzzleId, underTestAllowed, releasedAllowed);
         if (puzzles.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
@@ -157,28 +150,36 @@ public class WeeklyPuzzleController {
         if (date.isAfter(today()) || (date.isBefore(today().minusDays(27)) && !access.subscribed(authentication))) {
             return ResponseEntity.notFound().build();
         }
-        List<UUID> ids = jdbc.query("SELECT puzzle_id FROM weekly_appearances WHERE starts_on = ?",
-                (rs, row) -> rs.getObject(1, UUID.class), date);
+        List<UUID> ids = releasedWeeklyIds(date);
         if (ids.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
-        return check(ids.get(0), request, authentication, httpRequest, httpResponse);
+        return check(ids.get(0), request, authentication, httpRequest, httpResponse, true, false);
+    }
+
+    private List<UUID> releasedWeeklyIds(LocalDate date) {
+        return jdbc.query("""
+                SELECT w.puzzle_id FROM weekly_appearances w
+                JOIN crossword_puzzles p ON p.id = w.puzzle_id
+                WHERE w.starts_on = ? AND NOT p.under_test
+                """, (rs, row) -> rs.getObject(1, UUID.class), date);
     }
 
     @PostMapping("/api/puzzles/{puzzleId}/check")
     ResponseEntity<Map<String, Object>> checkDirect(@PathVariable UUID puzzleId, @RequestBody CheckRequest request,
             Authentication authentication, HttpServletRequest httpRequest, HttpServletResponse httpResponse) throws IOException {
-        access.requireSubscriber(authentication);
-        return check(puzzleId, request, authentication, httpRequest, httpResponse);
+        var account = access.requireLibraryAccount(authentication);
+        return check(puzzleId, request, authentication, httpRequest, httpResponse, account.canPlayReleased(), account.canTest());
     }
 
     private ResponseEntity<Map<String, Object>> check(UUID puzzleId, CheckRequest request,
-            Authentication authentication, HttpServletRequest httpRequest, HttpServletResponse httpResponse) throws IOException {
+            Authentication authentication, HttpServletRequest httpRequest, HttpServletResponse httpResponse,
+            boolean releasedAllowed, boolean underTestAllowed) throws IOException {
         List<String> solutions = jdbc.query("""
                 SELECT p.definition
                 FROM crossword_puzzles p
-                WHERE p.id = ?
-                """, (result, row) -> result.getString("definition"), puzzleId);
+                WHERE p.id = ? AND CASE WHEN p.under_test THEN ? ELSE ? END
+                """, (result, row) -> result.getString("definition"), puzzleId, underTestAllowed, releasedAllowed);
         if (solutions.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
@@ -188,6 +189,14 @@ public class WeeklyPuzzleController {
         }
         if ("wordsearch".equals(definition.path("type").asText())) {
             return recordCompletion(puzzleId, ResponseEntity.ok(WordsearchDefinition.check(definition, request.selections(), request.wordBreaks())), authentication, httpRequest, httpResponse);
+        }
+        if ("tangle".equals(definition.path("type").asText())) {
+            try {
+                return recordCompletion(puzzleId, ResponseEntity.ok(TangleDefinition.check(definition, request.rows())),
+                        authentication, httpRequest, httpResponse);
+            } catch (IllegalArgumentException exception) {
+                return ResponseEntity.badRequest().build();
+            }
         }
         JsonNode solution = definition.path("solution");
         if (!solution.isArray()) {

@@ -4,10 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -23,6 +26,7 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -30,6 +34,71 @@ import org.springframework.transaction.annotation.Transactional;
 class PuzzleSearchApiTests {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
+    @Autowired CrosswordImportService importer;
+    @Autowired ObjectMapper mapper;
+
+    @Test
+    void draftsArePrivateAndReleaseDecisionsSurviveReimport(@TempDir Path directory) throws Exception {
+        UUID id = UUID.randomUUID();
+        String title = "Draft " + id;
+        Path file = directory.resolve("draft.json");
+        String definition = """
+                {"id":"%s","slug":"%s","type":"crossword","title":"%s",
+                 "grid":[".."],"solution":["AN"],"clues":{"across":{"1":"Test"},"down":{}}}
+                """.formatted(id, id, title);
+        Files.writeString(file, definition);
+        importer.importFile(file);
+        var subscriber = emailSession(account(false));
+        UUID testerId = account(false);
+        jdbc.update("UPDATE accounts SET subscription_ends_at = NULL WHERE id = ?", testerId);
+        var tester = emailSession(testerId);
+        var admin = emailSession(account(true));
+        String url = "/api/puzzles/" + id;
+        mvc.perform(get("/api/puzzles").session(subscriber).param("name", title)).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/api/puzzles").session(subscriber).param("underTest", "true")).andExpect(status().isForbidden());
+        mvc.perform(get(url).session(subscriber)).andExpect(status().isNotFound());
+        mvc.perform(post(url + "/check").session(subscriber).contentType(MediaType.APPLICATION_JSON).content("{\"rows\":[\"AN\"]}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(url + "/like").session(subscriber)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/puzzles").session(tester).param("underTest", "true")).andExpect(status().isForbidden());
+
+        var search = mapper.readTree(mvc.perform(get("/api/puzzles").session(admin).param("name", title).param("underTest", "true"))
+                .andExpect(jsonPath("$.items[0].released").value(false)).andReturn().getResponse().getContentAsString());
+        String csrfHeader = search.path("csrfHeader").asText();
+        String csrfToken = search.path("csrfToken").asText();
+        String grant = "{\"email\":\"" + testerId + "@example.test\",\"tester\":true}";
+        mvc.perform(put("/api/account/tester").session(admin).header(csrfHeader, csrfToken)
+                .contentType(MediaType.APPLICATION_JSON).content(grant)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/account/me").session(tester)).andExpect(jsonPath("$.tester").value(true));
+        mvc.perform(get("/api/puzzles").session(tester).param("name", title)).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/api/puzzles").session(tester).param("name", title).param("underTest", "true"))
+                .andExpect(jsonPath("$.total").value(1));
+        mvc.perform(get(url).session(tester)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.underTest").value(true));
+        mvc.perform(post(url + "/check").session(tester).contentType(MediaType.APPLICATION_JSON).content("{\"rows\":[\"AN\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.correct").value(true));
+        var testerCsrf = mapper.readTree(mvc.perform(get(url + "/like").session(tester))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        mvc.perform(put(url + "/release").session(tester)
+                .header(testerCsrf.path("csrfHeader").asText(), testerCsrf.path("csrfToken").asText())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"released\":true}")).andExpect(status().isForbidden());
+
+        mvc.perform(put(url + "/release").session(admin).header(csrfHeader, csrfToken)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"released\":true}")).andExpect(status().isNoContent());
+        Files.writeString(file, definition.replace(title, title + " revised"));
+        importer.importFile(file);
+        mvc.perform(get("/api/puzzles").session(subscriber).param("name", title))
+                .andExpect(jsonPath("$.items[0].title").value(title + " revised"));
+        mvc.perform(get(url).session(subscriber)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.underTest").value(false));
+        mvc.perform(get(url).session(tester)).andExpect(status().isNotFound());
+        mvc.perform(put(url + "/release").session(admin).header(csrfHeader, csrfToken)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"released\":false}")).andExpect(status().isNoContent());
+        mvc.perform(get(url).session(subscriber)).andExpect(status().isNotFound());
+        mvc.perform(put("/api/account/tester").session(admin).header(csrfHeader, csrfToken)
+                .contentType(MediaType.APPLICATION_JSON).content(grant.replace("true", "false"))).andExpect(status().isNoContent());
+        mvc.perform(get(url).session(tester)).andExpect(status().isForbidden());
+    }
 
     @Test
     void subscriptionsAreCheckedLiveAndGoogleMustBeVerified() throws Exception {
@@ -106,7 +175,7 @@ class PuzzleSearchApiTests {
 
     private UUID puzzle(String title, String type, String created) {
         UUID id = UUID.randomUUID();
-        jdbc.update("INSERT INTO crossword_puzzles (id, slug, title, type, definition, source_file, updated_at, created_at) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CAST(? AS TIMESTAMP WITH TIME ZONE))",
+        jdbc.update("INSERT INTO crossword_puzzles (id, slug, title, type, definition, source_file, updated_at, created_at, under_test) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CAST(? AS TIMESTAMP WITH TIME ZONE), FALSE)",
                 id, id.toString(), title, type, "{\"grid\":[\"..\"],\"solution\":[\"AN\"],\"clues\":{\"across\":{\"1\":\"Test\"},\"down\":{}}}", id.toString(), created);
         return id;
     }

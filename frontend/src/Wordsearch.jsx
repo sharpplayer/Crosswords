@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import CompletionDialog from './CompletionDialog'
+import PuzzleActions from './PuzzleActions'
+import usePuzzleStorage from './usePuzzleStorage'
+import useProgressSync from './useProgressSync'
+import ProgressConflict from './ProgressConflict'
 
 const key = (row, column) => `${row}-${column}`
 
@@ -20,9 +24,10 @@ function stored(id) {
   }
 }
 
-export default function Wordsearch({ puzzle, onCompletionChange, like }) {
+export default function Wordsearch({ puzzle, account, onCompletionChange, like }) {
   const preview = puzzle.access === 'PREVIEW'
   const id = preview ? `preview:${puzzle.puzzleId}` : puzzle.puzzleId
+  const { storageWarning, saveProgress } = usePuzzleStorage()
   const [found, setFound] = useState(() => stored(id).found || {})
   const [breaks, setBreaks] = useState(() => (stored(id).breaks || []).filter(value => Number.isInteger(value)))
   const [start, setStart] = useState(null)
@@ -30,6 +35,10 @@ export default function Wordsearch({ puzzle, onCompletionChange, like }) {
   const [feedback, setFeedback] = useState([])
   const [busy, setBusy] = useState(false)
   const [completed, setCompleted] = useState(() => stored(id).completed === true)
+  const syncValue = useMemo(() => ({ found, breaks, completed }), [found, breaks, completed])
+  const sync = useProgressSync({ account, puzzle, value: syncValue,
+    apply: (state) => { setFound(state.found || {}); setBreaks(state.breaks || []); setCompleted(state.completed === true) },
+    hasProgress: (state) => Boolean(Object.keys(state.found || {}).length || (state.breaks || []).length || state.completed) })
   const [completionPrompt, setCompletionPrompt] = useState(null)
   const dragging = useRef(false)
   const cluesRef = useRef(null)
@@ -42,7 +51,7 @@ export default function Wordsearch({ puzzle, onCompletionChange, like }) {
   const allFound = words.every(word => found[word])
 
   useEffect(() => {
-    localStorage.setItem(`wordsearch:${id}`, JSON.stringify({ found, breaks, completed }))
+    saveProgress(`wordsearch:${id}`, { found, breaks, completed })
   }, [id, found, breaks, completed])
 
   useEffect(() => {
@@ -168,13 +177,14 @@ export default function Wordsearch({ puzzle, onCompletionChange, like }) {
         </div>
       </details>
     </div>
-    <div className="puzzle-actions">
+    <PuzzleActions showProgress={!completed && !preview} storageWarning={storageWarning} account={account} completionOnly={completed && !Object.keys(found).length}>
       <div className="action-buttons">
         {completed ? <button className="primary-button retry-button" type="button" onClick={retryPuzzle}>Retry</button>
           : !preview && <button className="primary-button" type="button" disabled={busy} onClick={checkAnswers}>{busy ? 'Checking…' : 'Check answers'}</button>}
       </div>
       {!completed && <div role="status">{feedback.map(item => <p key={item.part}>{item.message}</p>)}</div>}
-    </div>
+    </PuzzleActions>
     {completionPrompt && <CompletionDialog like={like} puzzle={puzzle} count={completionPrompt.count} onClose={() => setCompletionPrompt(null)} />}
+    <ProgressConflict sync={sync} />
   </section>
 }

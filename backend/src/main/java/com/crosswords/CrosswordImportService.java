@@ -70,7 +70,7 @@ public class CrosswordImportService {
         String id = requiredText(root, "id");
         UUID puzzleId = UUID.fromString(id);
         String type = requiredText(root, "type");
-        if (!Set.of("crossword", "riddle", "story", "wordsearch").contains(type)) {
+        if (!Set.of("crossword", "riddle", "story", "wordsearch", "tangle").contains(type)) {
             throw new IllegalArgumentException("Unsupported puzzle type");
         }
         String slug = requiredText(root, "slug");
@@ -88,6 +88,9 @@ public class CrosswordImportService {
             WordsearchDefinition.validate(root);
         } else {
             validateCrossword(root);
+            if ("tangle".equals(type)) {
+                TangleDefinition.validate(root);
+            }
             if ("story".equals(type)) {
                 StoryDefinition.validate(root);
             }

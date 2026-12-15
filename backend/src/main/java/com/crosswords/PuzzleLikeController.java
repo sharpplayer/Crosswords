@@ -30,7 +30,7 @@ public class PuzzleLikeController {
     @GetMapping("/api/puzzles/{puzzleId}/like")
     Map<String, Object> get(@PathVariable UUID puzzleId, Authentication authentication, CsrfToken csrf) {
         UUID account = account(authentication);
-        requirePuzzle(puzzleId);
+        requirePuzzle(puzzleId, account);
         boolean liked = jdbc.queryForObject("SELECT COUNT(*) FROM puzzle_likes WHERE account_id = ? AND puzzle_id = ?",
                 Integer.class, account, puzzleId) > 0;
         return Map.of("liked", liked, "csrfToken", csrf.getToken(), "csrfHeader", csrf.getHeaderName());
@@ -39,7 +39,7 @@ public class PuzzleLikeController {
     @PutMapping("/api/puzzles/{puzzleId}/like")
     Map<String, Boolean> like(@PathVariable UUID puzzleId, Authentication authentication) {
         UUID account = account(authentication);
-        requirePuzzle(puzzleId);
+        requirePuzzle(puzzleId, account);
         jdbc.update("INSERT INTO puzzle_likes (account_id, puzzle_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
                 account, puzzleId, Timestamp.from(clock.instant()));
         return Map.of("liked", true);
@@ -48,7 +48,7 @@ public class PuzzleLikeController {
     @DeleteMapping("/api/puzzles/{puzzleId}/like")
     Map<String, Boolean> unlike(@PathVariable UUID puzzleId, Authentication authentication) {
         UUID account = account(authentication);
-        requirePuzzle(puzzleId);
+        requirePuzzle(puzzleId, account);
         jdbc.update("DELETE FROM puzzle_likes WHERE account_id = ? AND puzzle_id = ?", account, puzzleId);
         return Map.of("liked", false);
     }
@@ -76,8 +76,11 @@ public class PuzzleLikeController {
         throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
     }
 
-    private void requirePuzzle(UUID puzzleId) {
-        if (jdbc.queryForObject("SELECT COUNT(*) FROM crossword_puzzles WHERE id = ?", Integer.class, puzzleId) == 0) {
+    private void requirePuzzle(UUID puzzleId, UUID accountId) {
+        if (jdbc.queryForObject("""
+                SELECT COUNT(*) FROM crossword_puzzles WHERE id = ? AND
+                (NOT under_test OR EXISTS (SELECT 1 FROM accounts WHERE id = ? AND (is_admin OR is_tester)))
+                """, Integer.class, puzzleId, accountId) == 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
     }

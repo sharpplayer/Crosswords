@@ -1,7 +1,12 @@
 import CompletionDialog from './CompletionDialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import StoryClues from './StoryClues'
+import VersePreview, { clueCitation } from './VersePreview'
 import StoryCharacters from './StoryCharacters'
+import PuzzleActions from './PuzzleActions'
+import usePuzzleStorage from './usePuzzleStorage'
+import useProgressSync from './useProgressSync'
+import ProgressConflict from './ProgressConflict'
 
 function buildEntries(grid) {
   const across = []
@@ -56,13 +61,18 @@ function savedCompletion(date) {
   }
 }
 
-export default function Crossword({ puzzle, onCompletionChange, like }) {
+export default function Crossword({ puzzle, account, onCompletionChange, like, admin }) {
   const { grid, clues, access } = puzzle
   const appearanceDate = puzzle.appearanceDate || puzzle.puzzleId
+  const progressKey = access === 'PREVIEW' ? `${appearanceDate}:preview` : appearanceDate
+  const { storageWarning, saveProgress } = usePuzzleStorage()
   const isStory = puzzle.type === 'story'
+  const isTangle = puzzle.type === 'tangle'
+  const tanglePreviewLimit = isTangle && access === 'PREVIEW' ? 12 : null
+  const [verseCitation, setVerseCitation] = useState(null)
   const [characterSlots, setCharacterSlots] = useState(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem(`crossword:weekly:${appearanceDate}:characters`) || '[]')
+      const saved = JSON.parse(localStorage.getItem(`crossword:weekly:${progressKey}:characters`) || '[]')
       const used = new Set()
       return Array.isArray(saved) ? saved.map((key) => {
         if (!puzzle.highlightedCells?.includes(key) || used.has(key)) return null
@@ -72,9 +82,14 @@ export default function Crossword({ puzzle, onCompletionChange, like }) {
     } catch { return [] }
   })
   const entries = useMemo(() => buildEntries(grid), [grid])
-  const [letters, setLetters] = useState(() => savedLetters(appearanceDate))
+  const [letters, setLetters] = useState(() => savedLetters(progressKey))
+  const tanglePreviewCount = tanglePreviewLimit == null ? 0 : Object.values(letters).filter(Boolean).length
   const [selection, setSelection] = useState(null)
-  const [completed, setCompleted] = useState(() => savedCompletion(appearanceDate))
+  const [completed, setCompleted] = useState(() => savedCompletion(progressKey))
+  const syncValue = useMemo(() => ({ letters, characterSlots, completed }), [letters, characterSlots, completed])
+  const sync = useProgressSync({ account, puzzle, value: syncValue,
+    apply: (state) => { setLetters(state.letters || {}); setCharacterSlots(state.characterSlots || []); setCompleted(state.completed === true) },
+    hasProgress: (state) => Object.values(state.letters || {}).some(Boolean) || (state.characterSlots || []).some(Boolean) || state.completed === true })
 
   useEffect(() => {
     onCompletionChange(completed)
@@ -97,7 +112,7 @@ export default function Crossword({ puzzle, onCompletionChange, like }) {
     revision.current += 1
     setCharacterSlots(slots)
     setCheck('')
-    try { localStorage.setItem(`crossword:weekly:${appearanceDate}:characters`, JSON.stringify(slots)) } catch { /* Keep playing without storage. */ }
+    saveProgress(`crossword:weekly:${progressKey}:characters`, slots)
   }
 
   useEffect(() => {
@@ -120,16 +135,12 @@ export default function Crossword({ puzzle, onCompletionChange, like }) {
   }, [])
 
   useEffect(() => {
-    localStorage.setItem(`crossword:weekly:${appearanceDate}`, JSON.stringify(letters))
-  }, [appearanceDate, letters])
+    saveProgress(`crossword:weekly:${progressKey}`, letters)
+  }, [progressKey, letters])
 
   useEffect(() => {
-    try {
-      localStorage.setItem(`crossword:weekly:${appearanceDate}:completed`, JSON.stringify(completed))
-    } catch {
-      // Completion still applies for the current session when storage is unavailable.
-    }
-  }, [appearanceDate, completed])
+    saveProgress(`crossword:weekly:${progressKey}:completed`, completed)
+  }, [progressKey, completed])
 
   function retryPuzzle() {
     setFeedback([])
@@ -146,6 +157,9 @@ export default function Crossword({ puzzle, onCompletionChange, like }) {
   }
 
   const active = selection && entries[selection.direction].find((entry) => entry.number === selection.number)
+  const canPreviewVerses = admin && (puzzle.type === 'crossword' || isTangle)
+  const activeClue = active ? clues[active.direction][active.number] : null
+  const activeCitation = canPreviewVerses ? clueCitation(activeClue) : null
 
   function focusCell(key) {
     inputRefs.current[key]?.focus()
@@ -177,9 +191,14 @@ export default function Crossword({ puzzle, onCompletionChange, like }) {
 
   function enterLetter(key, value) {
     if (completed) return
+    const letter = value.toUpperCase().replace(/[^A-Z]/g, '').slice(-1)
+    if (isTangle) {
+      const [row, column] = key.split('-').map(Number)
+      if (letter && !puzzle.choices[row][column].includes(letter)) return
+      if (letter && !letters[key] && tanglePreviewLimit != null && tanglePreviewCount >= tanglePreviewLimit) return
+    }
     setFeedback([])
     revision.current += 1
-    const letter = value.toUpperCase().replace(/[^A-Z]/g, '').slice(-1)
     setLetters((current) => ({ ...current, [key]: letter }))
     setCheck('')
     if (letter && active) {
@@ -207,7 +226,7 @@ export default function Crossword({ puzzle, onCompletionChange, like }) {
   }
 
   function handleKey(event, key, row, column) {
-    if (event.key === 'Backspace') {
+    if (event.key === 'Backspace' || event.key === 'Delete') {
       event.preventDefault()
       deleteLetter(key)
       return
@@ -260,7 +279,7 @@ export default function Crossword({ puzzle, onCompletionChange, like }) {
         setCompleted(true)
         setFocusedCell(null)
       }
-      setCheck(result.correct ? `Well done — you completed the ${isStory ? 'story crossword' : 'crossword'}!` : '')
+      setCheck(result.correct ? `Well done — you completed the ${isStory ? 'story crossword' : isTangle ? 'tangle crossword' : 'crossword'}!` : '')
     } catch {
       if (revision.current === checkedRevision) {
         setCheck('Could not check answers. Please try again.')
@@ -276,7 +295,7 @@ export default function Crossword({ puzzle, onCompletionChange, like }) {
       <div className="puzzle-intro-text">
       <div className="play-heading">
         <div>
-          <p className="eyebrow">{isStory ? 'Story Crossword' : 'Crossword'}{puzzle.appearanceDate && ` · ${puzzle.appearanceDate}`}</p>
+          <p className="eyebrow">{isStory ? 'Story Crossword' : isTangle ? 'Tangle Crossword' : 'Crossword'}{puzzle.appearanceDate && ` · ${puzzle.appearanceDate}`}</p>
           <h1 id="puzzle-title" className="visually-hidden">{puzzle.title}</h1>
         </div>
       </div>
@@ -285,18 +304,20 @@ export default function Crossword({ puzzle, onCompletionChange, like }) {
       </div>
       <div className="puzzle-layout">
         <div className="grid-panel">
-          <div className="play-grid" role="grid" aria-label="Crossword grid" style={{ '--columns': grid[0].length }}>
+          <div className={`play-grid${isTangle ? ' tangle-grid' : ''}`} role="grid" aria-label={isTangle ? 'Tangle grid' : 'Crossword grid'} style={{ '--columns': grid[0].length }}>
             {grid.map((row, rowIndex) => [...row].map((cell, column) => {
               const key = `${rowIndex}-${column}`
               if (cell === '#') return <span className="play-cell blocked" key={key} aria-hidden="true" />
               const highlighted = active?.cells.includes(key)
+              const pair = isTangle ? puzzle.choices[rowIndex][column] : null
               return (
-                <label className={`play-cell${highlighted ? ' active' : ''}${puzzle.highlightedCells?.includes(key) ? ' story-highlight' : ''}${feedback.some((item) => item.part === 'grid' && item.targets.includes(key)) ? ' check-error' : ''}`} key={key}>
+                <label className={`play-cell${isTangle ? ' tangle-cell' : ''}${highlighted ? ' active' : ''}${puzzle.highlightedCells?.includes(key) ? ' story-highlight' : ''}${feedback.some((item) => item.part === 'grid' && item.targets.includes(key)) ? ' check-error' : ''}`} key={key}>
                   {entries.numbers[key] && <span className="cell-number">{entries.numbers[key]}</span>}
+                  {isTangle && <span className={`tangle-choices${letters[key] ? ' has-selection' : ''}`} aria-hidden="true"><span className={letters[key] === pair[0] ? 'chosen' : ''}>{pair[0]}</span><span className={letters[key] === pair[1] ? 'chosen' : ''}>{pair[1]}</span></span>}
                   <input
                     aria-invalid={feedback.some((item) => item.part === 'grid' && item.targets.includes(key)) || undefined}
                     ref={(element) => { inputRefs.current[key] = element }}
-                    aria-label={`Row ${rowIndex + 1}, column ${column + 1}${entries.numbers[key] ? `, number ${entries.numbers[key]}` : ''}`}
+                    aria-label={`Row ${rowIndex + 1}, column ${column + 1}${entries.numbers[key] ? `, number ${entries.numbers[key]}` : ''}${isTangle ? `, choose ${pair[0]} or ${pair[1]}` : ''}`}
                     autoComplete="off"
                     autoCapitalize="off"
                     autoCorrect="off"
@@ -305,7 +326,7 @@ export default function Crossword({ puzzle, onCompletionChange, like }) {
                     readOnly
                     disabled={completed}
                     maxLength={1}
-                    value={letters[key] || ''}
+                    value={isTangle ? '' : letters[key] || ''}
                     onFocus={() => {
                       setFocusedCell(key)
                       setKeyboardDismissed(false)
@@ -330,11 +351,18 @@ export default function Crossword({ puzzle, onCompletionChange, like }) {
             {active ? (
               <><strong>{active.number} {active.direction === 'across' ? 'Across' : 'Down'}</strong>{isStory && clues[active.direction][active.number] != null
                 ? <StoryClues sentences={puzzle.story.filter((sentence) => sentence.includes(`(${active.number}${active.direction === 'across' ? 'A' : 'D'})`))} entries={entries} letters={letters} active={active} chooseEntry={chooseEntry} />
-                : <span>{clues[active.direction][active.number] ?? 'Clue available with a subscription'}</span>}</>
-            ) : <span className="puzzle-note">Select a square to see its clue. Your entries are saved on this device.</span>}
+                : <span>{activeCitation ? <>{activeCitation.clueText}<button className="verse-reference" type="button" onClick={() => setVerseCitation(activeCitation)}>{activeCitation.label}</button></> : activeClue ?? 'Clue available with a subscription'}</span>}</>
+            ) : <span className="puzzle-note">Select a square to see its clue.</span>}
           </div>
           {isStory && <StoryCharacters puzzle={puzzle} letters={letters} slots={characterSlots} onChange={(slots) => { changeCharacters(slots); setKeyboardDismissed(true) }} completed={completed} />}
-          {!completed && mobileKeyboard && focusedCell && !keyboardDismissed && (
+          {isTangle && !completed && mobileKeyboard && focusedCell && !keyboardDismissed && (
+            <div className="tangle-keyboard" aria-label="Tangle keyboard">
+              {[...new Set(puzzle.choices[Number(focusedCell.split('-')[0])][Number(focusedCell.split('-')[1])])].map((letter) => <button type="button" key={letter} onPointerDown={(event) => event.preventDefault()} onClick={() => enterLetter(focusedCell, letter)}>{letter}</button>)}
+              <button type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => deleteLetter()} aria-label="Delete letter">⌫</button>
+              <button type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => setKeyboardDismissed(true)} aria-label="Hide keyboard">▾</button>
+            </div>
+          )}
+          {!isTangle && !completed && mobileKeyboard && focusedCell && !keyboardDismissed && (
             <div className="letter-keyboard" aria-label="Crossword keyboard">
               {['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((row, index) => (
                 <div className="keyboard-row" key={row}>
@@ -355,23 +383,27 @@ export default function Crossword({ puzzle, onCompletionChange, like }) {
           {['across', 'down'].map((direction) => (
             <div className="clue-list" key={direction}>
               <h2>{direction === 'across' ? 'Across' : 'Down'}</h2>
-              {entries[direction].map((entry) => (
-                <button
-                  className={`${selection?.direction === direction && selection.number === entry.number ? 'selected' : ''}${clues[direction][entry.number] == null ? ' locked-clue' : ''}`}
-                  type="button"
-                  key={entry.number}
-                  disabled={clues[direction][entry.number] == null}
-                  onClick={() => chooseEntry(entry)}
-                >
-                  <strong>{entry.number}.</strong> {clues[direction][entry.number] ?? 'Clue available with a subscription'}
-                </button>
-              ))}
+              {entries[direction].map((entry) => {
+                const clue = clues[direction][entry.number]
+                const citation = canPreviewVerses ? clueCitation(clue) : null
+                return <div className={citation ? 'clue-with-reference' : undefined} key={entry.number}>
+                  <button
+                    className={`${selection?.direction === direction && selection.number === entry.number ? 'selected' : ''}${clue == null ? ' locked-clue' : ''}`}
+                    type="button"
+                    disabled={clue == null}
+                    onClick={() => chooseEntry(entry)}
+                  >
+                    <strong>{entry.number}.</strong> {citation?.clueText ?? clue ?? 'Clue available with a subscription'}
+                  </button>
+                  {citation && <button className="verse-reference" type="button" onClick={() => setVerseCitation(citation)}>{citation.label}</button>}
+                </div>
+              })}
             </div>
           ))}
           </div>
           </>}
         </details>
-        <div className="puzzle-actions">
+        <PuzzleActions showProgress={!completed && access !== 'PREVIEW'} storageWarning={storageWarning} account={account} completionOnly={completed && !Object.values(letters).some(Boolean)}>
           <div className="action-buttons">
             {completed
               ? <button className="primary-button retry-button" type="button" onClick={retryPuzzle}>Retry</button>
@@ -379,9 +411,11 @@ export default function Crossword({ puzzle, onCompletionChange, like }) {
           </div>
           {check && <p role="status">{check}</p>}
           {!completed && <div role="status">{feedback.map((item) => <p key={item.part}>{item.message}</p>)}</div>}
-        </div>
+        </PuzzleActions>
       </div>
     {completionPrompt && <CompletionDialog like={like} puzzle={puzzle} count={completionPrompt.count} onClose={() => setCompletionPrompt(null)} />}
+    {canPreviewVerses && verseCitation && <VersePreview citation={verseCitation} onClose={() => setVerseCitation(null)} />}
+    <ProgressConflict sync={sync} />
     </section>
   )
 }

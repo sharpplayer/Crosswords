@@ -33,7 +33,7 @@ class PuzzleLikeApiTests {
     @Test
     void likesArePrivateAuthenticatedIdempotentAndScopedToAccount() throws Exception {
         UUID puzzle = UUID.randomUUID();
-        jdbc.update("INSERT INTO crossword_puzzles (id, type, slug, title, definition, source_file, updated_at) VALUES (?, 'story', ?, 'Like test', '{}', 'test', CURRENT_TIMESTAMP)", puzzle, "like-" + puzzle);
+        jdbc.update("INSERT INTO crossword_puzzles (id, type, slug, title, definition, source_file, updated_at, under_test) VALUES (?, 'story', ?, 'Like test', '{}', 'test', CURRENT_TIMESTAMP, FALSE)", puzzle, "like-" + puzzle);
         String url = "/api/puzzles/" + puzzle + "/like";
         MockHttpSession first = emailSession();
         MockHttpSession second = emailSession();
@@ -68,7 +68,7 @@ class PuzzleLikeApiTests {
     @Test
     void googleUsesVerifiedEmailAccountAndRejectsUnverifiedEmail() throws Exception {
         UUID puzzle = UUID.randomUUID();
-        jdbc.update("INSERT INTO crossword_puzzles (id, type, slug, title, definition, source_file, updated_at) VALUES (?, 'riddle', ?, 'Like test', '{}', 'test', CURRENT_TIMESTAMP)", puzzle, "like-" + puzzle);
+        jdbc.update("INSERT INTO crossword_puzzles (id, type, slug, title, definition, source_file, updated_at, under_test) VALUES (?, 'riddle', ?, 'Like test', '{}', 'test', CURRENT_TIMESTAMP, FALSE)", puzzle, "like-" + puzzle);
         String email = UUID.randomUUID() + "@example.test";
         var authorities = List.of(new SimpleGrantedAuthority("ROLE_USER"));
         for (boolean verified : List.of(false, true)) {

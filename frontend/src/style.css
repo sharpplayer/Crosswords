@@ -63,6 +63,12 @@ h2 { font-size: 36px; margin: 8px 0 14px; }
 .play-cell input { width: 100%; height: 100%; border: 0; outline: 0; background: transparent; color: #193f39; text-align: center; font-size: clamp(15px, 2.2vw, 27px); font-weight: 700; text-transform: uppercase; padding: 8px 0 0; caret-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .cell-number { position: absolute; top: 2px; left: 3px; font-size: clamp(7px, .85vw, 11px); font-weight: 700; pointer-events: none; }
 .puzzle-actions { grid-column: 1 / -1; margin: 18px 0; }
+.puzzle-actions .progress-note { color: #7b827c; font-size: 14px; font-weight: 400; margin: 0 0 10px; }
+.progress-conflict-backdrop { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: 20px; background: #142d2bd1; }
+.progress-conflict { width: min(100%, 520px); padding: 24px; border-radius: 12px; background: #fffdf8; box-shadow: 0 12px 40px #142d2b50; }
+.progress-conflict h2 { font-size: 26px; }
+.progress-conflict .action-buttons button { padding: 12px 18px; border-radius: 999px; cursor: pointer; }
+.sync-error { margin: 12px 0; color: #9b3b28; }
 .puzzle-actions .retry-button { display: block; width: 100%; }
 .action-buttons { display: flex; flex-wrap: wrap; gap: 12px; }
 .puzzle-actions p { color: #193f39; font-weight: 700; }
@@ -191,6 +197,12 @@ h2 { font-size: 36px; margin: 8px 0 14px; }
 .completion-dialog::backdrop { background: #142d2bd1; }
 .completion-dialog h2 { font-size: 30px; }
 .completion-dialog p { line-height: 1.5; }
+.clue-with-reference { display: flex; align-items: baseline; }
+.clue-with-reference > button:first-child { min-width: 0; }
+.selected-clue .verse-reference, .clue-list .verse-reference { display: inline; width: auto; border: 0; background: transparent; color: #19513f; text-decoration: underline; padding: 4px; font: inherit; }
+.clue-list .verse-reference { flex: none; }
+.verse-preview iframe { width: 100%; height: 250px; border: 0; }
+.verse-preview-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .success-share-text { padding: 16px; border-radius: 10px; background: #e9eee3; overflow-wrap: anywhere; }
 .success-share-text a { color: #193f39; }
 .completion-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -242,6 +254,12 @@ h2 { font-size: 36px; margin: 8px 0 14px; }
 .search-results li > a:first-child { flex: 1; min-width: 0; }
 .search-results .expired-preview-link { flex: none; padding: .75rem; border-radius: 6px; }
 .expired-preview-link svg { width: 22px; height: 22px; }
+.puzzle-release { flex: none; display: flex; align-items: center; gap: .3rem; font-size: .9rem; }
+.tester-access { margin-bottom: 1rem; }
+.tester-access summary { cursor: pointer; }
+.tester-access form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin-top: .75rem; }
+.tester-access label { display: grid; gap: .25rem; }
+.tester-access input, .tester-access select { font: inherit; max-width: 100%; padding: .4rem; }
 .search-pagination { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
 .search-pagination button { padding: .6rem 1rem; }
 .wordsearch-page { max-width: 1180px; margin: 2rem auto; padding: 0 1rem 3rem; }
@@ -268,3 +286,12 @@ h2 { font-size: 36px; margin: 8px 0 14px; }
 .wordsearch-box:disabled { opacity: 1; cursor: default; }
 .wordsearch-status { min-height: 1.5em; }
 @media (max-width: 1000px) { .wordsearch-layout { grid-template-columns: 1fr; } .wordsearch-clues ul { columns: 2; } }
+.tangle-cell input { position: absolute; inset: 0; opacity: 0; }
+.tangle-choices { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.tangle-choices::after { content: ''; position: absolute; inset: 0; background: linear-gradient(135deg, transparent calc(50% - 1px), #324941 50%, transparent calc(50% + 1px)); }
+.tangle-choices span { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(10px, 1.5vw, 20px); font-weight: 700; color: #193f39; }
+.tangle-choices span:first-child { padding: 0 35% 35% 0; clip-path: polygon(0 0, 100% 0, 0 100%); }
+.tangle-choices span:last-child { padding: 35% 0 0 35%; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.tangle-choices.has-selection span:not(.chosen) { background: #aebcb3; color: transparent; }
+@media (max-width: 620px) { .tangle-choices span { font-size: clamp(8px, 2.4vw, 14px); } }
+@media (max-width: 620px) { .tangle-keyboard { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 8px; padding: 12px 8px calc(12px + env(safe-area-inset-bottom)); background: #e8ede7; box-shadow: 0 -4px 18px #193f3926; } .tangle-keyboard button { min-width: 48px; height: 44px; border: 1px solid #b8c8bc; border-radius: 5px; background: #fffefa; color: #193f39; font-size: 18px; font-weight: 700; } }

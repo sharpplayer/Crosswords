@@ -6,10 +6,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -30,10 +36,14 @@ public class PuzzleSearchController {
             @RequestParam(defaultValue = "") String type,
             @RequestParam(defaultValue = "all") String completed,
             @RequestParam(defaultValue = "recent") String sort,
+            @RequestParam(defaultValue = "false") boolean underTest,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        var account = access.requireSubscriber(authentication);
-        if (!Set.of("", "crossword", "story", "riddle", "wordsearch").contains(type)
+            @RequestParam(defaultValue = "20") int size, CsrfToken csrf) {
+        var account = access.requireLibraryAccount(authentication);
+        if (underTest && !account.canTest()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        if (!Set.of("", "crossword", "story", "riddle", "wordsearch", "tangle").contains(type)
                 || !Set.of("all", "yes", "no").contains(completed)
                 || !Set.of("recent", "likes", "incomplete").contains(sort)
                 || page < 0 || page > 1000000 || size < 1 || size > 100 || name.length() > 240) {
@@ -45,7 +55,11 @@ public class PuzzleSearchController {
                 """;
         List<Object> parameters = new ArrayList<>();
         parameters.add(PuzzleCompletions.accountSolver(account.email()));
-        String where = " WHERE 1 = 1";
+        String where = " WHERE p.under_test = ?";
+        parameters.add(underTest);
+        if (!underTest && !account.canPlayReleased()) {
+            where += " AND FALSE";
+        }
         if (!name.isBlank()) {
             where += " AND LOWER(p.title) LIKE ? ESCAPE '!'";
             parameters.add("%" + name.trim().toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%")
@@ -80,11 +94,42 @@ public class PuzzleSearchController {
                     item.put("completed", rs.getObject("completed_id") != null);
                     item.put("url", "/puzzles/" + rs.getString("id"));
                     if (account.admin()) {
+                        item.put("released", !underTest);
                         item.put("likes", rs.getLong("like_count"));
                         item.put("completions", rs.getLong("completion_count"));
                     }
                     return item;
                 }, parameters.toArray());
-        return Map.of("items", items, "total", total, "page", page, "size", size);
+        Map<String, Object> result = new HashMap<>(Map.of("items", items, "total", total, "page", page, "size", size));
+        if (account.admin()) {
+            result.put("csrfToken", csrf.getToken());
+            result.put("csrfHeader", csrf.getHeaderName());
+        }
+        return result;
     }
+
+    @PutMapping("/api/puzzles/{puzzleId}/release")
+    ResponseEntity<Void> setReleased(@PathVariable UUID puzzleId, @RequestBody ReleaseUpdate update,
+            Authentication authentication) {
+        access.requireAdmin(authentication);
+        if (update.released() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        int updated = jdbc.update("UPDATE crossword_puzzles SET under_test = ? WHERE id = ?", !update.released(), puzzleId);
+        return updated == 0 ? ResponseEntity.notFound().build() : ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/api/account/tester")
+    ResponseEntity<Void> setTester(@RequestBody TesterUpdate update, Authentication authentication) {
+        access.requireAdmin(authentication);
+        if (update.email() == null || update.email().isBlank() || update.email().length() > 320 || update.tester() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        int updated = jdbc.update("UPDATE accounts SET is_tester = ? WHERE email = ?",
+                update.tester(), update.email().trim().toLowerCase(Locale.ROOT));
+        return updated == 0 ? ResponseEntity.notFound().build() : ResponseEntity.noContent().build();
+    }
+
+    record ReleaseUpdate(Boolean released) { }
+    record TesterUpdate(String email, Boolean tester) { }
 }

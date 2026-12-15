@@ -42,6 +42,7 @@ class RiddleApiTests {
         Path file = directory.resolve("riddle.json");
         Files.writeString(file, DEFINITION);
         importer.importFile(file);
+        jdbc.update("UPDATE crossword_puzzles SET under_test = FALSE WHERE slug = 'test-riddle'");
         MockMvc mvc = mvcAt("2035-05-01T12:00:00Z");
         mvc.perform(get("/api/featured/weekly"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.type").value("riddle"));
@@ -92,6 +93,7 @@ class RiddleApiTests {
         Path file = directory.resolve("single.json");
         Files.writeString(file, single);
         importer.importFile(file);
+        jdbc.update("UPDATE crossword_puzzles SET under_test = FALSE WHERE slug = 'single-riddle'");
         MockMvc mvc = mvcAt("2035-06-01T12:00:00Z");
         mvc.perform(get("/api/weekly/2035-06-01"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.link").doesNotExist());

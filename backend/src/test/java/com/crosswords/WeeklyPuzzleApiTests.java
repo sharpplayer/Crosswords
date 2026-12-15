@@ -40,6 +40,11 @@ class WeeklyPuzzleApiTests {
                  "grid":["CAT","ANT","BAT"],"words":["CAT","BAT","ANT"]}
                 """);
         importer.importFile(file);
+        mvcAt("2038-01-01T12:00:00Z").perform(get("/api/featured/weekly")).andExpect(status().isNotFound());
+        mvcAt("2038-01-01T12:00:00Z").perform(get("/api/weekly/2038-01-01")).andExpect(status().isNotFound());
+        mvcAt("2038-01-01T12:00:00Z").perform(post("/api/weekly/2038-01-01/check")
+                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isNotFound());
+        jdbc.update("UPDATE crossword_puzzles SET under_test = FALSE WHERE slug = 'preview-wordsearch'");
         mvcAt("2038-01-01T12:00:00Z").perform(get("/api/weekly/2038-01-01"))
                 .andExpect(jsonPath("$.words.length()").value(3));
         mvcAt("2038-01-29T12:00:00Z").perform(get("/api/weekly/2038-01-01"))
@@ -61,6 +66,7 @@ class WeeklyPuzzleApiTests {
                           "down":{"1":"First down","2":"Second down"}}}
                 """);
         importer.importFile(file);
+        jdbc.update("UPDATE crossword_puzzles SET under_test = FALSE WHERE slug = 'weekly-test'");
         MockMvc mvc = mvcAt("2031-05-02T12:00:00Z");
         mvc.perform(get("/api/featured/weekly"))
                 .andExpect(status().isOk())
@@ -141,6 +147,7 @@ class WeeklyPuzzleApiTests {
                 """;
         Files.writeString(file, definition);
         importer.importFile(file);
+        jdbc.update("UPDATE crossword_puzzles SET under_test = FALSE WHERE slug = 'notes-test'");
         for (String instant : java.util.List.of("2033-05-02T12:00:00Z", "2033-06-02T12:00:00Z")) {
             mvcAt(instant).perform(get("/api/weekly/2033-05-02"))
                     .andExpect(status().isOk())

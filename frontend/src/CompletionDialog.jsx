@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 export default function CompletionDialog({ puzzle, count, onClose, like }) {
   const dialog = useRef(null)
   const [message, setMessage] = useState('')
+  const canShare = !puzzle.underTest
   const kind = puzzle.type === 'story' ? 'story puzzle' : puzzle.type === 'riddle' ? 'riddle' : puzzle.type === 'wordsearch' ? 'wordsearch' : 'crossword'
   const text = `I solved “${puzzle.title}”! Can you solve this ${kind} too?`
   const url = `${window.location.origin}${puzzle.appearanceDate ? `/weekly/${puzzle.appearanceDate}` : `/puzzles/${puzzle.puzzleId}`}`
@@ -44,15 +45,19 @@ export default function CompletionDialog({ puzzle, count, onClose, like }) {
       <p>If you enjoyed this puzzle, please consider liking it. Your likes help us choose which puzzles to bring you in the future.</p>
       <PuzzleLike like={like} label={like.requiresSignIn ? 'Log in to like this puzzle' : 'Like this puzzle'} onSignIn={onClose} />
     </div>}
-    <p>Share your success and challenge a friend.</p>
+    {canShare && <p>Share your success and challenge a friend.</p>}
     {Number.isInteger(count) && <p>{count} {count === 1 ? 'completion' : 'completions'} recorded for this puzzle.</p>}
-    <p className="success-share-text">{text} <a href={url}>{url}</a></p>
-    <p className="quiet-note">For Facebook, use Copy message and paste it into your post if the text is missing.</p>
+    {canShare && <>
+      <p className="success-share-text">{text} <a href={url}>{url}</a></p>
+      <p className="quiet-note">For Facebook, use Copy message and paste it into your post if the text is missing.</p>
+    </>}
     <div className="completion-buttons">
-      <button type="button" className="primary-button" onClick={share}>Share success</button>
-      <button type="button" className="share-button" onClick={copy}>Copy message</button>
+      {canShare && <>
+        <button type="button" className="primary-button" onClick={share}>Share success</button>
+        <button type="button" className="share-button" onClick={copy}>Copy message</button>
+      </>}
       <button type="button" className="share-button" onClick={onClose}>Close</button>
     </div>
-    <p role="status">{message}</p>
+    {canShare && <p role="status">{message}</p>}
   </dialog>
 }

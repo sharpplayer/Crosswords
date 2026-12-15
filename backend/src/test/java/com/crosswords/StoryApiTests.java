@@ -38,6 +38,7 @@ class StoryApiTests {
         Path file = directory.resolve("story.json");
         Files.writeString(file, STORY);
         importer.importFile(file);
+        jdbc.update("UPDATE crossword_puzzles SET under_test = FALSE WHERE slug = 'test-story'");
         var mvc = MockMvcBuilders.standaloneSetup(new WeeklyPuzzleController(jdbc, mapper,
                 Clock.fixed(Instant.parse("2036-01-01T12:00:00Z"), ZoneOffset.UTC), "Europe/London",
                 new AccountAccess(jdbc, Clock.fixed(Instant.parse("2036-01-01T12:00:00Z"), ZoneOffset.UTC)))).build();

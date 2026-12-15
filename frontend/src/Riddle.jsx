@@ -1,5 +1,9 @@
 import CompletionDialog from './CompletionDialog'
 import { useEffect, useRef, useState } from 'react'
+import PuzzleActions from './PuzzleActions'
+import usePuzzleStorage from './usePuzzleStorage'
+import useProgressSync from './useProgressSync'
+import ProgressConflict from './ProgressConflict'
 
 function loadProgress(key) {
   try {
@@ -10,14 +14,14 @@ function loadProgress(key) {
   }
 }
 
-export default function Riddle({ puzzle, onCompletionChange, like }) {
+export default function Riddle({ puzzle, account, onCompletionChange, like }) {
   const storageKey = `riddle:weekly:${puzzle.appearanceDate}:${puzzle.puzzleId}`
   const [progress, setProgress] = useState(() => loadProgress(storageKey))
   const [message, setMessage] = useState('')
   const [feedback, setFeedback] = useState([])
   const [busy, setBusy] = useState(false)
   const [completionPrompt, setCompletionPrompt] = useState(null)
-  const [storageWarning, setStorageWarning] = useState(false)
+  const { storageWarning, saveProgress } = usePuzzleStorage()
   const [mobileKeyboard, setMobileKeyboard] = useState(() => window.matchMedia('(max-width: 620px), (pointer: coarse)').matches)
   const [activeBox, setActiveBox] = useState(null)
   const [keyboardDismissed, setKeyboardDismissed] = useState(false)
@@ -25,6 +29,9 @@ export default function Riddle({ puzzle, onCompletionChange, like }) {
   const revision = useRef(0)
   const preview = puzzle.access === 'PREVIEW'
   const completed = progress.completed === true
+  const sync = useProgressSync({ account, puzzle, value: progress,
+    apply: setProgress,
+    hasProgress: (state) => Boolean(Object.keys(state.answers || {}).length || Object.keys(state.marks || {}).length || state.completed) })
 
   useEffect(() => {
     onCompletionChange(completed)
@@ -33,12 +40,7 @@ export default function Riddle({ puzzle, onCompletionChange, like }) {
   const linkLength = puzzle.link?.wordLengths.reduce((sum, length) => sum + length, 0) || 0
 
   useEffect(() => {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(progress))
-      setStorageWarning(false)
-    } catch {
-      setStorageWarning(true)
-    }
+    saveProgress(storageKey, progress)
   }, [storageKey, progress])
 
   useEffect(() => {
@@ -223,14 +225,13 @@ export default function Riddle({ puzzle, onCompletionChange, like }) {
           })}
         </div>
       </section>}
-      <div className="puzzle-actions">
+      <PuzzleActions showProgress={!completed && !preview} storageWarning={storageWarning} account={account} completionOnly={completed && !Object.keys(progress.answers || {}).length}>
         {completed
           ? <button className="primary-button retry-button" type="button" onClick={retryPuzzle}>Retry</button>
           : !preview && <button className="primary-button" type="submit" disabled={busy}>{busy ? 'Checking…' : 'Check answers'}</button>}
         {message && <p role="status">{message}</p>}
         {!completed && <div role="status">{feedback.map((item) => <p key={item.part}>{item.message}</p>)}</div>}
-        <p className="quiet-note">{storageWarning ? 'Progress cannot be saved on this device right now. Keep this page open to retain your entries.' : 'Your answers and helper marks are saved on this device.'}</p>
-      </div>
+      </PuzzleActions>
     </form>
     {!completed && mobileKeyboard && activeBox && !keyboardDismissed && !preview && (
       <div className="letter-keyboard riddle-keyboard" aria-label="Riddle keyboard">
@@ -252,5 +253,6 @@ export default function Riddle({ puzzle, onCompletionChange, like }) {
       </div>
     )}
     {completionPrompt && <CompletionDialog like={like} puzzle={puzzle} count={completionPrompt.count} onClose={() => setCompletionPrompt(null)} />}
+    <ProgressConflict sync={sync} />
   </section>
 }

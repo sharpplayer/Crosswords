@@ -175,16 +175,16 @@ export default function App() {
       <header className="site-header">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">✣</span>
-          <span>{weeklyPuzzle?.title || 'Crosswords'}</span>
+          <span>{weeklyPuzzle?.type === 'tangle' ? 'Tangle' : weeklyPuzzle?.title || 'Crosswords'}</span>
         </div>
         <div className="header-actions" role="group" aria-label="Puzzle and account">
           {weeklyPuzzle && !verifyToken && <>
             <PuzzleLike like={like} />
-            <button className="share-button puzzle-icon-button" type="button" onClick={sharePuzzle} aria-label="Share puzzle" title="Share puzzle">
+            {!weeklyPuzzle.underTest && <button className="share-button puzzle-icon-button" type="button" onClick={sharePuzzle} aria-label="Share puzzle" title="Share puzzle">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12 15V3m-4 4 4-4 4 4M5 11v9h14v-9" />
               </svg>
-            </button>
+            </button>}
             <span className={`completion-icon puzzle-icon-button${completed ? ' is-completed' : ''}`} role="img" aria-label={completed ? 'Puzzle completed' : 'Puzzle not yet completed'} title={completed ? 'Puzzle completed' : 'Puzzle not yet completed'}>
               <svg aria-hidden="true" viewBox="0 0 24 24" fill={completed ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="9" />
@@ -196,7 +196,7 @@ export default function App() {
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-8h6v8" />
             </svg>
-          </a> : account?.subscriber && <a className="share-button puzzle-icon-button search-button" href="/search" aria-label="Search puzzles" title="Search puzzles">
+          </a> : (account?.subscriber || account?.admin || account?.tester) && <a className="share-button puzzle-icon-button search-button" href="/search" aria-label="Search puzzles" title="Search puzzles">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg>
           </a>}
           <button className={`login-button account-button${account ? ' puzzle-icon-button' : ''}`} type="button" onClick={() => setIsOpen(true)} aria-label={account ? 'Your account' : 'Log in or register'} title={account ? 'Your account' : 'Log in or register'}>
@@ -223,10 +223,10 @@ export default function App() {
         </main>
       ) : isSearch ? <PuzzleSearch account={account} onSignIn={() => setIsOpen(true)} /> : <main>
         {weeklyPuzzle ? (weeklyPuzzle.type === 'wordsearch'
-        ? <Wordsearch key={`${weeklyPuzzle.puzzleId}:${weeklyPuzzle.access}`} puzzle={weeklyPuzzle} onCompletionChange={setCompleted} like={like} />
+        ? <Wordsearch key={`${weeklyPuzzle.puzzleId}:${weeklyPuzzle.access}`} puzzle={weeklyPuzzle} account={account} onCompletionChange={setCompleted} like={like} />
           : weeklyPuzzle.type === 'riddle'
-          ? <Riddle key={weeklyPuzzle.appearanceDate} puzzle={weeklyPuzzle} onCompletionChange={setCompleted} like={like} />
-          : <Crossword key={weeklyPuzzle.appearanceDate} puzzle={weeklyPuzzle} onCompletionChange={setCompleted} like={like} />) : (
+          ? <Riddle key={weeklyPuzzle.appearanceDate} puzzle={weeklyPuzzle} account={account} onCompletionChange={setCompleted} like={like} />
+          : <Crossword key={`${weeklyPuzzle.puzzleId}:${weeklyPuzzle.appearanceDate}:${weeklyPuzzle.access}`} puzzle={weeklyPuzzle} account={account} onCompletionChange={setCompleted} like={like} admin={account?.admin === true} />) : (
           <section className="weekly-empty">
             <p className="eyebrow">Weekly crossword</p>
             <h1>{weeklyError || 'Loading this week’s puzzle…'}</h1>
