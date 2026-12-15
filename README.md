@@ -20,6 +20,8 @@ Spring Boot and React crossword site with private JSON puzzle import and a playa
 
 ## Private crossword imports
 
+To back up the contents of `backend/puzzles/` to the network backup folder, run `.\tools\backup-puzzles.ps1` from PowerShell. The script copies new and changed files, including subfolders, without deleting files already in the backup.
+
 Place crossword JSON files in `backend/puzzles/` when running the backend from `backend` (or `puzzles/` when running from the repository root). Both folders are ignored by Git. Set `PUZZLE_IMPORT_DIR` to an absolute directory path to use the same folder regardless of working directory. The backend creates the folder if needed, imports files at startup, and rescans it every 30 seconds. An admin app can later write validated JSON into this folder.
 
 Each file needs a stable UUID `id`, a `type` (currently `crossword`), a unique lowercase `slug`, a `title`, a `grid` array of equal-length rows (`.` for an empty square and `#` for a block), and `clues.across` and `clues.down` objects keyed by printed clue numbers. Every numbered entry in the grid must have a nonempty clue. A completed `solution` array is optional while entering a puzzle; when supplied, it must have the same shape as the grid, with uppercase answer letters and matching `#` blocks. A puzzle needs a solution before the app can check answers or reveal them. For example:

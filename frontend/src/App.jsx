@@ -3,6 +3,7 @@ import Crossword from './Crossword'
 import ArchiveNotice from './ArchiveNotice'
 import Riddle from './Riddle'
 import Wordsearch from './Wordsearch'
+import Codeword from './Codeword'
 import PuzzleSearch from './PuzzleSearch'
 import PuzzleLike, { usePuzzleLike } from './PuzzleLike'
 
@@ -222,7 +223,9 @@ export default function App() {
           {message && <p className="status-message" role="status">{message}</p>}
         </main>
       ) : isSearch ? <PuzzleSearch account={account} onSignIn={() => setIsOpen(true)} /> : <main>
-        {weeklyPuzzle ? (weeklyPuzzle.type === 'wordsearch'
+        {weeklyPuzzle ? (weeklyPuzzle.type === 'codeword'
+        ? <Codeword key={`${weeklyPuzzle.puzzleId}:${weeklyPuzzle.access}`} puzzle={weeklyPuzzle} account={account} onCompletionChange={setCompleted} like={like} />
+        : weeklyPuzzle.type === 'wordsearch'
         ? <Wordsearch key={`${weeklyPuzzle.puzzleId}:${weeklyPuzzle.access}`} puzzle={weeklyPuzzle} account={account} onCompletionChange={setCompleted} like={like} />
           : weeklyPuzzle.type === 'riddle'
           ? <Riddle key={weeklyPuzzle.appearanceDate} puzzle={weeklyPuzzle} account={account} onCompletionChange={setCompleted} like={like} />

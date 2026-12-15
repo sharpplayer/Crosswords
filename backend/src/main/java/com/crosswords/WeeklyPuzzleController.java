@@ -109,6 +109,19 @@ public class WeeklyPuzzleController {
                         response.putAll(RiddleDefinition.publicFields(definition, archived));
                         return response;
                     }
+                    if ("codeword".equals(type)) {
+                        response.put("grid", definition.path("grid"));
+                        response.put("hints", definition.path("hints"));
+                        String alphabet = definition.path("alphabet").asText();
+                        response.put("hintLetters", definition.path("hints").values().stream()
+                                .map(number -> String.valueOf(alphabet.charAt(number.asInt() - 1))).toList());
+                        response.put("versePattern", definition.path("verse").values().stream()
+                                .map(verseRow -> verseRow.asText().replaceAll("[A-Z]", ".")).toList());
+                        response.put("verseNumbers", definition.path("verse").values().stream()
+                                .map(verseRow -> verseRow.asText().chars().mapToObj(letter ->
+                                        letter == '#' ? 0 : alphabet.indexOf(letter) + 1).toList()).toList());
+                        return response;
+                    }
                     response.put("grid", definition.path("grid"));
                     if ("wordsearch".equals(type)) {
                         JsonNode words = definition.path("words");
@@ -186,6 +199,14 @@ public class WeeklyPuzzleController {
         JsonNode definition = mapper.readTree(solutions.get(0));
         if ("riddle".equals(definition.path("type").asText())) {
             return recordCompletion(puzzleId, RiddleDefinition.check(definition, request.answers(), request.linkAnswer()), authentication, httpRequest, httpResponse);
+        }
+        if ("codeword".equals(definition.path("type").asText())) {
+            try {
+                return recordCompletion(puzzleId, ResponseEntity.ok(CodewordDefinition.check(definition,
+                        request.key(), request.rows())), authentication, httpRequest, httpResponse);
+            } catch (IllegalArgumentException exception) {
+                return ResponseEntity.badRequest().build();
+            }
         }
         if ("wordsearch".equals(definition.path("type").asText())) {
             return recordCompletion(puzzleId, ResponseEntity.ok(WordsearchDefinition.check(definition, request.selections(), request.wordBreaks())), authentication, httpRequest, httpResponse);
@@ -287,7 +308,7 @@ public class WeeklyPuzzleController {
         return result;
     }
 
-    record CheckRequest(List<String> rows, List<String> answers, String linkAnswer,
+    record CheckRequest(List<String> rows, List<String> answers, String linkAnswer, List<String> key,
             List<WordsearchDefinition.Selection> selections, List<Integer> wordBreaks) {
     }
 

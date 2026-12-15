@@ -263,6 +263,33 @@ h2 { font-size: 36px; margin: 8px 0 14px; }
 .search-pagination { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
 .search-pagination button { padding: .6rem 1rem; }
 .wordsearch-page { max-width: 1180px; margin: 2rem auto; padding: 0 1rem 3rem; }
+.codeword-page { max-width: 1180px; margin: 2rem auto; padding: 0 1rem 3rem; }
+.codeword-grid-scroll { max-width: 100%; overflow-x: auto; }
+.codeword-grid { display: grid; grid-template-columns: repeat(var(--columns), minmax(38px, 1fr)); width: min(100%, 760px); min-width: 570px; border: 1px solid #33453c; }
+.codeword-cell, .codeword-block { position: relative; aspect-ratio: 1; min-width: 0; border: 1px solid #8c998f; }
+.codeword-cell { display: block; background: #fffdf8; }
+.codeword-cell > span { position: absolute; top: 2px; left: 3px; font-size: 10px; line-height: 1; color: #536257; }
+.codeword-cell:focus-within { background: #f6dfa5; z-index: 1; }
+.codeword-cell input { width: 100%; height: 100%; box-sizing: border-box; padding: 12px 2px 0; border: 0; outline: 0; background: transparent; text-align: center; color: #193f39; font: inherit; font-weight: 700; text-transform: uppercase; caret-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.codeword-block { background: #23382f; }
+.codeword-hints, .codeword-key, .codeword-verse { margin: 1.5rem 0; }
+.codeword-hints h2, .codeword-key h2, .codeword-verse h2 { margin-bottom: .4rem; }
+.codeword-key h2, .codeword-verse h2 { font-size: 28px; }
+.codeword-hints { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.codeword-hints h2 { margin: 0; font-size: 20px; }
+.codeword-hint-badges { display: flex; gap: 8px; }
+.codeword-hint-badge { display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid #193f39; border-radius: 999px; background: #fffdf8; color: #193f39; font: inherit; font-size: 23px; font-weight: 700; cursor: pointer; }
+.codeword-hint-badge:hover:not(:disabled), .codeword-hint-badge:focus-visible { background: #e8f1fc; }
+.codeword-hint-badge:focus-visible { outline: 3px solid #b87732; outline-offset: 3px; }
+.codeword-hint-badge.is-revealed { background: #e8f7ed; color: #167042; }
+.codeword-hint-badge:disabled { cursor: default; }
+.codeword-hints > p { flex-basis: 100%; margin: 0; }
+.codeword-page .puzzle-actions .action-buttons { width: min(100%, 760px); }
+.codeword-page .puzzle-actions .action-buttons button { width: 100%; }
+.codeword-key-grid { display: grid; grid-template-columns: repeat(13, minmax(32px, 1fr)); max-width: 760px; }
+.codeword-key-grid .codeword-cell { aspect-ratio: 1.1; }
+@media (max-width: 620px) { .codeword-key-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .codeword-page { padding-bottom: 160px; } .codeword-cell input { scroll-margin-bottom: 155px; } }
 .wordsearch-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 260px); gap: 2rem; align-items: start; }
 .wordsearch-grid-wrap { position: relative; width: min(100%, 720px); }
 .wordsearch-grid { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); width: min(100%, 720px); border: 1px solid #7d847c; touch-action: none; user-select: none; }

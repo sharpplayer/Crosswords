@@ -32,6 +32,31 @@ class WeeklyPuzzleApiTests {
     ObjectMapper mapper;
 
     @Test
+    void codewordLoadsOnlyThreeHintLettersWithTheGrid(@TempDir Path directory) throws Exception {
+        Path file = directory.resolve("codeword-hints-test.json");
+        String definition = Files.readString(Path.of("puzzles/codeword.json"))
+                .replace("7f8193bd-f21b-4ee8-95bd-171ee360535a", "395013b5-c7d3-4bcb-a18c-25dfe40d0ca9")
+                .replace("\"slug\": \"codeword\"", "\"slug\": \"test-codeword-hints\"")
+                .replace("\"weeklyDates\": []", "\"weeklyDates\": [\"2039-01-01\"]");
+        Files.writeString(file, definition);
+        importer.importFile(file);
+        jdbc.update("UPDATE crossword_puzzles SET under_test = FALSE WHERE id = ?",
+                java.util.UUID.fromString("395013b5-c7d3-4bcb-a18c-25dfe40d0ca9"));
+        mvcAt("2039-01-01T12:00:00Z").perform(get("/api/weekly/2039-01-01"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hints[0]").value(17))
+                .andExpect(jsonPath("$.hintLetters[0]").value("N"))
+                .andExpect(jsonPath("$.hintLetters[1]").value("A"))
+                .andExpect(jsonPath("$.hintLetters[2]").value("R"))
+                .andExpect(jsonPath("$.alphabet").doesNotExist())
+                .andExpect(jsonPath("$.verse").doesNotExist());
+        mvcAt("2039-02-01T12:00:00Z").perform(get("/api/weekly/2039-01-01"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.access").value("PREVIEW"))
+                .andExpect(jsonPath("$.hintLetters.length()").value(3));
+    }
+
+    @Test
     void wordsearchPreviewOnlyReturnsFirstTwoAlphabeticalWords(@TempDir Path directory) throws Exception {
         Path file = directory.resolve("wordsearch.json");
         Files.writeString(file, """

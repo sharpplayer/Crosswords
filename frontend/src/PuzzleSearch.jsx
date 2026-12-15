@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 
-const puzzleTypeNames = { crossword: 'Crossword', riddle: 'Riddle', story: 'Story Crossword', wordsearch: 'Wordsearch', tangle: 'Tangle Crossword' }
+const puzzleTypeNames = { crossword: 'Crossword', riddle: 'Riddle', story: 'Story Crossword', wordsearch: 'Wordsearch', tangle: 'Tangle Crossword', codeword: 'Codeword' }
 
 export default function PuzzleSearch({ account, onSignIn }) {
-  const [filters, setFilters] = useState({ name: '', type: '', completed: 'all', sort: 'recent', underTest: false, page: 0 })
+  const [filters, setFilters] = useState({ name: '', type: '', completed: 'all', sort: 'recent', releaseStatus: 'released', page: 0 })
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -53,7 +53,9 @@ export default function PuzzleSearch({ account, onSignIn }) {
       const response = await saveAdminUpdate(`/api/puzzles/${puzzle.puzzleId}/release`, { released })
       if (!response.ok) throw new Error()
       setReleaseMessage(released ? 'Puzzle released.' : 'Puzzle moved back under test.')
-      setResult(previous => previous ? { ...previous, items: previous.items.filter(item => item.puzzleId !== puzzle.puzzleId) } : previous)
+      setResult(previous => previous ? { ...previous, items: previous.items
+        .filter(item => filters.releaseStatus === 'any' || item.puzzleId !== puzzle.puzzleId)
+        .map(item => item.puzzleId === puzzle.puzzleId ? { ...item, released } : item) } : previous)
       setFilters(previous => ({ ...previous, page: 0 }))
     } catch {
       setReleaseMessage('Could not change the release status. Please try again.')
@@ -91,7 +93,7 @@ export default function PuzzleSearch({ account, onSignIn }) {
       <div className="search-filters">
         <label>Name contains<input type="search" maxLength={240} value={filters.name} onChange={event => update('name', event.target.value)} placeholder="Search puzzle names" /></label>
         <label>Type<select value={filters.type} onChange={event => update('type', event.target.value)}>
-          <option value="">All types</option><option value="crossword">Crossword</option><option value="story">Story Crossword</option><option value="riddle">Riddle</option><option value="wordsearch">Wordsearch</option><option value="tangle">Tangle Crossword</option>
+          <option value="">All types</option><option value="codeword">Codeword</option><option value="crossword">Crossword</option><option value="riddle">Riddle</option><option value="story">Story Crossword</option><option value="tangle">Tangle Crossword</option><option value="wordsearch">Wordsearch</option>
         </select></label>
         <label>My completion<select value={filters.completed} onChange={event => update('completed', event.target.value)}>
           <option value="all">All puzzles</option><option value="yes">Completed by me</option><option value="no">Not completed by me</option>
@@ -99,8 +101,8 @@ export default function PuzzleSearch({ account, onSignIn }) {
         <label>Sort by<select value={filters.sort} onChange={event => update('sort', event.target.value)}>
           <option value="recent">Recently added</option><option value="likes">Most liked</option><option value="incomplete">Incomplete first</option>
         </select></label>
-        {canTest && <label>Release status<select value={String(filters.underTest)} onChange={event => update('underTest', event.target.value === 'true')}>
-          <option value="false">Released</option><option value="true">Under test</option>
+        {canTest && <label>Release status<select value={filters.releaseStatus} onChange={event => update('releaseStatus', event.target.value)}>
+          <option value="released">Released</option><option value="underTest">Under test</option><option value="any">Any release status</option>
         </select></label>}
       </div>
       {account.admin && <details className="tester-access">
@@ -114,7 +116,7 @@ export default function PuzzleSearch({ account, onSignIn }) {
         </form>
         {testerMessage && <p role="status">{testerMessage}</p>}
       </details>}
-      {canTest && !account.subscriber && !account.admin && !filters.underTest && <p>Choose Under test to see puzzles available to testers.</p>}
+      {canTest && !account.subscriber && !account.admin && filters.releaseStatus === 'released' && <p>Choose Under test to see puzzles available to testers.</p>}
       {releaseMessage && <p role="status">{releaseMessage}</p>}
       {error && <p role="alert">{error} <button onClick={() => setFilters({ ...filters })}>Retry</button></p>}
       <div aria-live="polite">{loading ? 'Searching…' : !error && result ? `${result.total} puzzles found` : ''}</div>

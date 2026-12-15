@@ -37,15 +37,18 @@ public class PuzzleSearchController {
             @RequestParam(defaultValue = "all") String completed,
             @RequestParam(defaultValue = "recent") String sort,
             @RequestParam(defaultValue = "false") boolean underTest,
+            @RequestParam(defaultValue = "") String releaseStatus,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size, CsrfToken csrf) {
         var account = access.requireLibraryAccount(authentication);
-        if (underTest && !account.canTest()) {
+        String selectedStatus = releaseStatus.isEmpty() ? (underTest ? "underTest" : "released") : releaseStatus;
+        if (("underTest".equals(selectedStatus) || "any".equals(selectedStatus)) && !account.canTest()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
-        if (!Set.of("", "crossword", "story", "riddle", "wordsearch", "tangle").contains(type)
+        if (!Set.of("", "crossword", "story", "riddle", "wordsearch", "tangle", "codeword").contains(type)
                 || !Set.of("all", "yes", "no").contains(completed)
                 || !Set.of("recent", "likes", "incomplete").contains(sort)
+                || !Set.of("released", "underTest", "any").contains(selectedStatus)
                 || page < 0 || page > 1000000 || size < 1 || size > 100 || name.length() > 240) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid search parameters.");
         }
@@ -55,10 +58,14 @@ public class PuzzleSearchController {
                 """;
         List<Object> parameters = new ArrayList<>();
         parameters.add(PuzzleCompletions.accountSolver(account.email()));
-        String where = " WHERE p.under_test = ?";
-        parameters.add(underTest);
-        if (!underTest && !account.canPlayReleased()) {
-            where += " AND FALSE";
+        String where = " WHERE 1 = 1";
+        if ("released".equals(selectedStatus)) {
+            where += " AND NOT p.under_test";
+            if (!account.canPlayReleased()) {
+                where += " AND FALSE";
+            }
+        } else if ("underTest".equals(selectedStatus) || !account.canPlayReleased()) {
+            where += " AND p.under_test";
         }
         if (!name.isBlank()) {
             where += " AND LOWER(p.title) LIKE ? ESCAPE '!'";
@@ -85,7 +92,7 @@ public class PuzzleSearchController {
         }
         parameters.add(size);
         parameters.add((long) page * size);
-        List<Map<String, Object>> items = jdbc.query("SELECT p.id, p.title, p.type, p.created_at, mine.puzzle_id AS completed_id"
+        List<Map<String, Object>> items = jdbc.query("SELECT p.id, p.title, p.type, p.created_at, p.under_test, mine.puzzle_id AS completed_id"
                 + counts + " " + from + where + " ORDER BY " + order + " LIMIT ? OFFSET ?", (rs, row) -> {
                     Map<String, Object> item = new HashMap<>();
                     item.put("puzzleId", rs.getString("id"));
@@ -94,7 +101,7 @@ public class PuzzleSearchController {
                     item.put("completed", rs.getObject("completed_id") != null);
                     item.put("url", "/puzzles/" + rs.getString("id"));
                     if (account.admin()) {
-                        item.put("released", !underTest);
+                        item.put("released", !rs.getBoolean("under_test"));
                         item.put("likes", rs.getLong("like_count"));
                         item.put("completions", rs.getLong("completion_count"));
                     }

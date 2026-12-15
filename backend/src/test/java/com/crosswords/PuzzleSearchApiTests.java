@@ -56,6 +56,7 @@ class PuzzleSearchApiTests {
         String url = "/api/puzzles/" + id;
         mvc.perform(get("/api/puzzles").session(subscriber).param("name", title)).andExpect(jsonPath("$.total").value(0));
         mvc.perform(get("/api/puzzles").session(subscriber).param("underTest", "true")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/puzzles").session(subscriber).param("releaseStatus", "any")).andExpect(status().isForbidden());
         mvc.perform(get(url).session(subscriber)).andExpect(status().isNotFound());
         mvc.perform(post(url + "/check").session(subscriber).contentType(MediaType.APPLICATION_JSON).content("{\"rows\":[\"AN\"]}"))
                 .andExpect(status().isNotFound());
@@ -89,11 +90,17 @@ class PuzzleSearchApiTests {
         importer.importFile(file);
         mvc.perform(get("/api/puzzles").session(subscriber).param("name", title))
                 .andExpect(jsonPath("$.items[0].title").value(title + " revised"));
+        mvc.perform(get("/api/puzzles").session(admin).param("name", title).param("releaseStatus", "any"))
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].released").value(true));
         mvc.perform(get(url).session(subscriber)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.underTest").value(false));
         mvc.perform(get(url).session(tester)).andExpect(status().isNotFound());
         mvc.perform(put(url + "/release").session(admin).header(csrfHeader, csrfToken)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"released\":false}")).andExpect(status().isNoContent());
+        mvc.perform(get("/api/puzzles").session(admin).param("name", title).param("releaseStatus", "any"))
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].released").value(false));
         mvc.perform(get(url).session(subscriber)).andExpect(status().isNotFound());
         mvc.perform(put("/api/account/tester").session(admin).header(csrfHeader, csrfToken)
                 .contentType(MediaType.APPLICATION_JSON).content(grant.replace("true", "false"))).andExpect(status().isNoContent());
@@ -145,6 +152,13 @@ class PuzzleSearchApiTests {
         mvc.perform(get("/api/puzzles").session(emailSession(account(false))).param("name", name).param("completed", "yes"))
                 .andExpect(jsonPath("$.total").value(0));
         jdbc.update("UPDATE accounts SET is_admin = TRUE WHERE id = ?", user);
+        UUID draft = puzzle(name + " Draft", "codeword", "2022-01-01 00:00:00+00");
+        jdbc.update("UPDATE crossword_puzzles SET under_test = TRUE WHERE id = ?", draft);
+        mvc.perform(get("/api/puzzles").session(session).param("name", name).param("releaseStatus", "any"))
+                .andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.items[0].puzzleId").value(draft.toString()))
+                .andExpect(jsonPath("$.items[0].released").value(false))
+                .andExpect(jsonPath("$.items[1].released").value(true));
         mvc.perform(get("/api/puzzles").session(session).param("name", name).param("sort", "likes"))
                 .andExpect(jsonPath("$.items[0].likes").value(1)).andExpect(jsonPath("$.items[0].completions").value(1))
                 .andExpect(jsonPath("$.items[1].likes").value(0));
