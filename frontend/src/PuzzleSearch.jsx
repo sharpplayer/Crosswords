@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-const puzzleTypeNames = { crossword: 'Crossword', riddle: 'Riddle', story: 'Story Crossword', wordsearch: 'Wordsearch', tangle: 'Tangle Crossword', codeword: 'Codeword' }
+const puzzleTypeNames = { crossword: 'Crossword', riddle: 'Riddle', story: 'Story Crossword', wordsearch: 'Wordsearch', tangle: 'Tangle Crossword', codeword: 'Codeword', jigsaw: 'Jigsaw' }
 
 export default function PuzzleSearch({ account, onSignIn }) {
   const [filters, setFilters] = useState({ name: '', type: '', completed: 'all', sort: 'recent', releaseStatus: 'released', page: 0 })
@@ -93,7 +93,7 @@ export default function PuzzleSearch({ account, onSignIn }) {
       <div className="search-filters">
         <label>Name contains<input type="search" maxLength={240} value={filters.name} onChange={event => update('name', event.target.value)} placeholder="Search puzzle names" /></label>
         <label>Type<select value={filters.type} onChange={event => update('type', event.target.value)}>
-          <option value="">All types</option><option value="codeword">Codeword</option><option value="crossword">Crossword</option><option value="riddle">Riddle</option><option value="story">Story Crossword</option><option value="tangle">Tangle Crossword</option><option value="wordsearch">Wordsearch</option>
+          <option value="">All types</option><option value="codeword">Codeword</option><option value="crossword">Crossword</option><option value="jigsaw">Jigsaw</option><option value="riddle">Riddle</option><option value="story">Story Crossword</option><option value="tangle">Tangle Crossword</option><option value="wordsearch">Wordsearch</option>
         </select></label>
         <label>My completion<select value={filters.completed} onChange={event => update('completed', event.target.value)}>
           <option value="all">All puzzles</option><option value="yes">Completed by me</option><option value="no">Not completed by me</option>

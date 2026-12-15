@@ -139,6 +139,21 @@ From `frontend`, run `npm install` followed by `npm run dev`. Vite serves the ap
 
 ## Build and test
 
+### Jigsaw puzzle files
+
+Add a JSON file in `backend/puzzles` with `type: "jigsaw"`, an `id`, `slug`, `title`, a `solution` array, and `clues.across`. The solution is a rectangle of uppercase letters and `#` blocks; both dimensions must be multiples of three. Each key in `clues.across` is a one-based grid row number; include a clue group for each row containing an across word of at least two letters. Add `weeklyDates` to schedule it, or mark it for testing through the existing puzzle workflow. The server divides the solution into shuffled 3×3 pieces and checks their placement without sending the solved grid. Bible references in clue text are clickable for admins.
+
+```json
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "type": "jigsaw",
+  "slug": "sample-jigsaw",
+  "title": "Sample Jigsaw",
+  "solution": ["ABCDEF", "GHIJKL", "MNOPQR"],
+  "clues": { "across": { "1": "First row", "2": "Second row", "3": "Third row" } }
+}
+```
+
 - Backend: `./gradlew test build`
 - Frontend: `npm run build`
 

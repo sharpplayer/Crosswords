@@ -45,7 +45,7 @@ public class PuzzleSearchController {
         if (("underTest".equals(selectedStatus) || "any".equals(selectedStatus)) && !account.canTest()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
-        if (!Set.of("", "crossword", "story", "riddle", "wordsearch", "tangle", "codeword").contains(type)
+        if (!Set.of("", "crossword", "story", "riddle", "wordsearch", "tangle", "codeword", "jigsaw").contains(type)
                 || !Set.of("all", "yes", "no").contains(completed)
                 || !Set.of("recent", "likes", "incomplete").contains(sort)
                 || !Set.of("released", "underTest", "any").contains(selectedStatus)

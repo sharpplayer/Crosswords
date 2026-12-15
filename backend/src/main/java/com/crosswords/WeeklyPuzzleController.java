@@ -122,6 +122,15 @@ public class WeeklyPuzzleController {
                                         letter == '#' ? 0 : alphabet.indexOf(letter) + 1).toList()).toList());
                         return response;
                     }
+                    if ("jigsaw".equals(type)) {
+                        JsonNode solution = definition.path("solution");
+                        response.put("grid", java.util.Collections.nCopies(solution.size(), ".".repeat(solution.get(0).asText().length())));
+                        List<Map<String, Object>> pieces = JigsawDefinition.pieces(solution);
+                        response.put("pieces", archived ? pieces.subList(0, Math.min(3, pieces.size())) : pieces);
+                        response.put("clues", archived ? archivedClues(definition.path("clues"), definition.path("archiveClues")) : definition.path("clues"));
+                        response.put("note", definition.path("note").asText(""));
+                        return response;
+                    }
                     response.put("grid", definition.path("grid"));
                     if ("wordsearch".equals(type)) {
                         JsonNode words = definition.path("words");
@@ -210,6 +219,13 @@ public class WeeklyPuzzleController {
         }
         if ("wordsearch".equals(definition.path("type").asText())) {
             return recordCompletion(puzzleId, ResponseEntity.ok(WordsearchDefinition.check(definition, request.selections(), request.wordBreaks())), authentication, httpRequest, httpResponse);
+        }
+        if ("jigsaw".equals(definition.path("type").asText())) {
+            try {
+                return recordCompletion(puzzleId, ResponseEntity.ok(JigsawDefinition.check(definition, request.placements())), authentication, httpRequest, httpResponse);
+            } catch (IllegalArgumentException exception) {
+                return ResponseEntity.badRequest().build();
+            }
         }
         if ("tangle".equals(definition.path("type").asText())) {
             try {
@@ -309,7 +325,7 @@ public class WeeklyPuzzleController {
     }
 
     record CheckRequest(List<String> rows, List<String> answers, String linkAnswer, List<String> key,
-            List<WordsearchDefinition.Selection> selections, List<Integer> wordBreaks) {
+            List<WordsearchDefinition.Selection> selections, List<Integer> wordBreaks, List<Integer> placements) {
     }
 
     record WeeklyAppearance(LocalDate appearanceDate, UUID puzzleId, String title,

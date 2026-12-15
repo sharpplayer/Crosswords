@@ -38,6 +38,24 @@ class PuzzleSearchApiTests {
     @Autowired ObjectMapper mapper;
 
     @Test
+    void jigsawCanBeFilteredInSearch(@TempDir Path directory) throws Exception {
+        UUID id = UUID.randomUUID();
+        Path file = directory.resolve("jigsaw.json");
+        Files.writeString(file, """
+                {"id":"%s","slug":"searchable-jigsaw","type":"jigsaw","title":"Searchable Jigsaw",
+                 "solution":["ABC","DEF","GHI"],
+                 "clues":{"across":{"1":"First","2":"Second","3":"Third"}}}
+                """.formatted(id));
+        importer.importFile(file);
+        jdbc.update("UPDATE crossword_puzzles SET under_test = FALSE WHERE id = ?", id);
+        var subscriber = emailSession(account(false));
+        mvc.perform(get("/api/puzzles").session(subscriber).param("type", "jigsaw"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].puzzleId").value(id.toString()))
+                .andExpect(jsonPath("$.items[0].type").value("jigsaw"));
+    }
+
+    @Test
     void draftsArePrivateAndReleaseDecisionsSurviveReimport(@TempDir Path directory) throws Exception {
         UUID id = UUID.randomUUID();
         String title = "Draft " + id;

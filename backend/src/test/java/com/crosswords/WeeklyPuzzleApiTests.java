@@ -32,6 +32,28 @@ class WeeklyPuzzleApiTests {
     ObjectMapper mapper;
 
     @Test
+    void jigsawPreviewOnlyReturnsFirstThreePieces(@TempDir Path directory) throws Exception {
+        Path file = directory.resolve("preview-jigsaw.json");
+        Files.writeString(file, """
+                {"id":"8b9873c0-7a04-469e-8423-31c14d210346","type":"jigsaw",
+                 "slug":"preview-jigsaw","title":"Preview Jigsaw","weeklyDates":["2037-01-01"],
+                 "solution":["ABCDEFGHI","JKLMNOPQR","STUVWXYZA","BCDEFGHIJ","KLMNOPQRS","TUVWXYZAB"],
+                 "clues":{"across":{"1":"First","2":"Second","3":"Third","4":"Fourth","5":"Fifth","6":"Sixth"}}}
+                """);
+        importer.importFile(file);
+        jdbc.update("UPDATE crossword_puzzles SET under_test = FALSE WHERE slug = 'preview-jigsaw'");
+        mvcAt("2037-01-01T12:00:00Z").perform(get("/api/weekly/2037-01-01"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pieces.length()").value(6));
+        mvcAt("2037-02-01T12:00:00Z").perform(get("/api/weekly/2037-01-01"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.access").value("PREVIEW"))
+                .andExpect(jsonPath("$.pieces.length()").value(3))
+                .andExpect(jsonPath("$.pieces[0].id").value(0))
+                .andExpect(jsonPath("$.pieces[2].id").value(2));
+    }
+
+    @Test
     void codewordLoadsOnlyThreeHintLettersWithTheGrid(@TempDir Path directory) throws Exception {
         Path file = directory.resolve("codeword-hints-test.json");
         String definition = Files.readString(Path.of("puzzles/codeword.json"))
