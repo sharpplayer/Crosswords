@@ -206,7 +206,8 @@ textarea{min-height:10rem}button{cursor:pointer}pre{white-space:pre-wrap;overflo
 #model-label{display:block;margin-top:1rem}
 </style><h1>Crosswords Codex</h1>
 <p>Tasks run in the Crosswords repository. Keep this page open to see the answer.</p>
-<label>Access token<input id="token" type="password" autocomplete="off"></label>
+<label>Access token<input id="token" name="password" type="password" autocomplete="current-password"></label>
+<label><input id="remember-token" type="checkbox" style="width:auto" checked> Remember on this device</label>
 <label><input id="show-token" type="checkbox" style="width:auto"> Show password</label>
 <label id="model-label">Model<select id="model"><option value="">Codex default</option><option value="custom">Custom model…</option></select></label>
 <small id="model-status" role="status"></small>
@@ -221,6 +222,7 @@ textarea{min-height:10rem}button{cursor:pointer}pre{white-space:pre-wrap;overflo
 <pre id="status" role="status"></pre>
 <script>
 const token=document.querySelector('#token'),prompt=document.querySelector('#prompt');
+const rememberToken=document.querySelector('#remember-token');
 const status=document.querySelector('#status'),send=document.querySelector('#send');
 const newConversation=document.querySelector('#new-conversation');
 const files=document.querySelector('#files');
@@ -258,7 +260,20 @@ function setBusy(busy){
   model.disabled=busy;customModel.disabled=busy;
   send.disabled=busy;newConversation.disabled=busy;prompt.disabled=busy;files.disabled=busy;
 }
-token.value=sessionStorage.getItem('mobile-codex-token')||'';
+token.value=localStorage.getItem('mobile-codex-token')||sessionStorage.getItem('mobile-codex-token')||'';
+rememberToken.checked=!sessionStorage.getItem('mobile-codex-token')||!!localStorage.getItem('mobile-codex-token');
+if(rememberToken.checked){sessionStorage.removeItem('mobile-codex-token');}
+function saveToken(){
+  if(rememberToken.checked){
+    localStorage.setItem('mobile-codex-token',token.value);
+    sessionStorage.removeItem('mobile-codex-token');
+  }else{
+    localStorage.removeItem('mobile-codex-token');
+    saveToken();
+  }
+}
+rememberToken.onchange=saveToken;
+token.oninput=saveToken;
 document.querySelector('#show-token').onchange=event=>{
   token.type=event.target.checked?'text':'password';
 };
@@ -329,7 +344,7 @@ function readFile(file){
 }
 send.onclick=async()=>{
   setBusy(true);status.textContent='Starting…';
-  sessionStorage.setItem('mobile-codex-token',token.value);
+  saveToken();
   try {
     const selectedModel=model.value==='custom'?customModel.value.trim():model.value;
     if(model.value==='custom' && !selectedModel){throw Error('Enter a model ID');}

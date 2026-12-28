@@ -37,6 +37,18 @@ class CodewordDefinitionTests {
     }
 
     @Test
+    void checksVerseAgainstItsOwnDimensions() {
+        var puzzle = (tools.jackson.databind.node.ObjectNode) definition();
+        var rows = List.of("GOD", "IS#", "ONE");
+        puzzle.set("verse", mapper.valueToTree(rows));
+        CodewordDefinition.validate(puzzle);
+        var key = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".chars().mapToObj(c -> String.valueOf((char) c)).toList();
+        assertEquals(true, CodewordDefinition.check(puzzle, key, rows).get("correct"));
+        assertThrows(IllegalArgumentException.class, () -> CodewordDefinition.check(puzzle, key, rows.subList(0, 2)));
+        assertThrows(IllegalArgumentException.class, () -> CodewordDefinition.check(puzzle, key, List.of("GOD", "IS#", "ON")));
+    }
+
+    @Test
     void rejectsMismatchedVerseBlocks() {
         JsonNode definition = definition();
         List<String> key = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".chars().mapToObj(c -> String.valueOf((char) c)).toList();

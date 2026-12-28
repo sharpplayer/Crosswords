@@ -6,7 +6,13 @@ export default function usePuzzleStorage() {
 
   function saveProgress(key, value) {
     try {
-      localStorage.setItem(key, JSON.stringify(value))
+      const serialized = JSON.stringify(value)
+      if (localStorage.getItem(key) !== serialized) {
+        localStorage.setItem(key, serialized)
+        localStorage.setItem(`${key}:updatedAt`, new Date().toISOString())
+      } else if (!localStorage.getItem(`${key}:updatedAt`)) {
+        localStorage.setItem(`${key}:updatedAt`, new Date().toISOString())
+      }
       failedKeys.current.delete(key)
     } catch {
       failedKeys.current.add(key)

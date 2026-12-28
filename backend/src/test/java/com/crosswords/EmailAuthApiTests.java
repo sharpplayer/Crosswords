@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -18,11 +19,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest
+@SpringBootTest(properties = "app.persistent-sessions=true")
 @AutoConfigureMockMvc
 class EmailAuthApiTests {
     private static final Pattern TOKEN = Pattern.compile("#token=([A-Za-z0-9_-]+)");
@@ -55,21 +55,25 @@ class EmailAuthApiTests {
         assertThat(matcher.find()).isTrue();
         String token = matcher.group(1);
 
-        MockHttpSession session = (MockHttpSession) mvc.perform(post("/api/auth/email/verify")
+        Cookie session = mvc.perform(post("/api/auth/email/verify")
                         .contentType("application/json")
                         .content("{\"token\":\"" + token + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.provider").value("email"))
-                .andReturn().getRequest().getSession(false);
+                .andReturn().getResponse().getCookie("SESSION");
 
-        mvc.perform(get("/api/account/me").session(session))
+        assertThat(session).isNotNull();
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM SPRING_SESSION", Integer.class)).isEqualTo(1);
+
+        mvc.perform(get("/api/account/me").cookie(session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("reader@example.com"))
                 .andExpect(jsonPath("$.subscriptionType").value("standard"));
 
-        mvc.perform(post("/api/account/logout").session(session))
+        mvc.perform(post("/api/account/logout").cookie(session))
                 .andExpect(status().isNoContent());
-        mvc.perform(get("/api/account/me").session(session))
+        mvc.perform(get("/api/account/me").cookie(session))
                 .andExpect(status().isUnauthorized());
 
         mvc.perform(post("/api/auth/email/verify")

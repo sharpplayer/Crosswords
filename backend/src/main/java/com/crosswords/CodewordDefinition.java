@@ -48,12 +48,13 @@ final class CodewordDefinition {
                 throw new IllegalArgumentException("Codeword hints must be three distinct key numbers");
             }
         }
-        if (!verse.isArray() || verse.size() != 2) {
-            throw new IllegalArgumentException("Codeword verse must have two rows");
+        if (!verse.isArray() || verse.isEmpty()) {
+            throw new IllegalArgumentException("Codeword verse must have at least one row");
         }
+        int verseWidth = verse.get(0).asText("").length();
         for (JsonNode row : verse) {
-            if (!row.isTextual() || !row.asText().matches("[A-Z#]{15}")) {
-                throw new IllegalArgumentException("Each codeword verse row must have 15 letters or blocks");
+            if (!row.isTextual() || row.asText().length() != verseWidth || !row.asText().matches("[A-Z#]+")) {
+                throw new IllegalArgumentException("Codeword verse rows must have equal width and contain letters or blocks");
             }
         }
         JsonNode citation = root.path("verseCitation");
@@ -63,7 +64,7 @@ final class CodewordDefinition {
     }
 
     static Map<String, Object> check(JsonNode definition, List<String> key, List<String> verse) {
-        if (key == null || key.size() != 26 || verse == null || verse.size() != 2) {
+        if (key == null || key.size() != 26 || verse == null || verse.size() != definition.path("verse").size()) {
             throw new IllegalArgumentException("Invalid codeword answer dimensions");
         }
         StringBuilder enteredKey = new StringBuilder();
@@ -81,13 +82,13 @@ final class CodewordDefinition {
         StringBuilder expectedVerse = new StringBuilder();
         StringBuilder enteredVerse = new StringBuilder();
         List<String> versePositions = new ArrayList<>();
-        for (int row = 0; row < 2; row++) {
+        for (int row = 0; row < verse.size(); row++) {
             String expected = definition.path("verse").get(row).asText();
             String entered = verse.get(row);
-            if (entered == null || !entered.matches("[A-Z.#]{15}")) {
+            if (entered == null || entered.length() != expected.length() || !entered.matches("[A-Z.#]+")) {
                 throw new IllegalArgumentException("Invalid codeword verse row");
             }
-            for (int column = 0; column < 15; column++) {
+            for (int column = 0; column < expected.length(); column++) {
                 if (expected.charAt(column) == '#') {
                     if (entered.charAt(column) != '#') {
                         throw new IllegalArgumentException("Verse blocks must match");

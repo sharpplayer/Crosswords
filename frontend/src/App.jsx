@@ -6,10 +6,12 @@ import Wordsearch from './Wordsearch'
 import Codeword from './Codeword'
 import Jigsaw from './Jigsaw'
 import PuzzleSearch from './PuzzleSearch'
+import CrosswordDesigner from './CrosswordDesigner'
 import PuzzleLike, { usePuzzleLike } from './PuzzleLike'
 
 export default function App() {
   const isSearch = window.location.pathname === '/search'
+  const isDesigner = window.location.pathname === '/design'
   const directId = window.location.pathname.match(/^\/puzzles\/([a-f0-9-]+)$/i)?.[1]
   const expiredPreview = directId && new URLSearchParams(window.location.search).get('expiredPreview') === 'true'
   const [isOpen, setIsOpen] = useState(false)
@@ -24,6 +26,7 @@ export default function App() {
   )
   const [providersEnabled, setProvidersEnabled] = useState({ google: false })
   const [account, setAccount] = useState(null)
+  const [checkingAccount, setCheckingAccount] = useState(true)
   const [weeklyPuzzle, setWeeklyPuzzle] = useState(null)
   const [weeklyError, setWeeklyError] = useState('')
   const [completed, setCompleted] = useState(false)
@@ -41,10 +44,11 @@ export default function App() {
       .then((response) => response.ok ? response.json() : null)
       .then(setAccount)
       .catch(() => setAccount(null))
+      .finally(() => setCheckingAccount(false))
   }, [])
 
   useEffect(() => {
-    if (verifyToken || isSearch) return
+    if (verifyToken || isSearch || isDesigner) return
     const controller = new AbortController()
     setWeeklyPuzzle(null)
     setWeeklyError('')
@@ -67,7 +71,7 @@ export default function App() {
     }
     load()
     return () => controller.abort()
-  }, [verifyToken, isSearch, directId, expiredPreview, account])
+  }, [verifyToken, isSearch, isDesigner, directId, expiredPreview, account])
 
   useEffect(() => {
     if (isOpen) {
@@ -194,20 +198,21 @@ export default function App() {
               </svg>
             </span>
           </>}
-          {isSearch ? <a className="share-button puzzle-icon-button search-button" href="/" aria-label="Home" title="Home">
+          {(isSearch || isDesigner) && account?.admin && <a className="share-button puzzle-icon-button" href="/design" aria-label="Design puzzle" title="Design puzzle">✎</a>}
+          {(isSearch || isDesigner) ? <a className="share-button puzzle-icon-button search-button" href={isDesigner ? '/search' : '/'} aria-label={isDesigner ? 'Search puzzles' : 'Home'} title={isDesigner ? 'Search puzzles' : 'Home'}>
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-8h6v8" />
             </svg>
           </a> : (account?.subscriber || account?.admin || account?.tester) && <a className="share-button puzzle-icon-button search-button" href="/search" aria-label="Search puzzles" title="Search puzzles">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg>
           </a>}
-          <button className={`login-button account-button${account ? ' puzzle-icon-button' : ''}`} type="button" onClick={() => setIsOpen(true)} aria-label={account ? 'Your account' : 'Log in or register'} title={account ? 'Your account' : 'Log in or register'}>
+          {!checkingAccount && <button className={`login-button account-button${account ? ' puzzle-icon-button' : ''}`} type="button" onClick={() => setIsOpen(true)} aria-label={account ? 'Your account' : 'Log in or register'} title={account ? 'Your account' : 'Log in or register'}>
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
               <circle cx="12" cy="8" r="4" />
               <path d="M4 21v-2a8 8 0 0 1 16 0v2" />
             </svg>
             {!account && <span>Log in</span>}
-          </button>
+          </button>}
         </div>
       </header>
       {weeklyPuzzle?.access === 'PREVIEW' && <ArchiveNotice onSignIn={() => setIsOpen(true)} />}
@@ -223,7 +228,11 @@ export default function App() {
           </button>
           {message && <p className="status-message" role="status">{message}</p>}
         </main>
-      ) : isSearch ? <PuzzleSearch account={account} onSignIn={() => setIsOpen(true)} /> : <main>
+      ) : isSearch ? <PuzzleSearch account={account} onSignIn={() => setIsOpen(true)} /> : isDesigner ? (
+        checkingAccount
+          ? <main className="designer-page"><p role="status">Checking your sign-in…</p></main>
+          : <CrosswordDesigner account={account} />
+      ) : <main>
         {weeklyPuzzle ? (weeklyPuzzle.type === 'codeword'
         ? <Codeword key={`${weeklyPuzzle.puzzleId}:${weeklyPuzzle.access}`} puzzle={weeklyPuzzle} account={account} onCompletionChange={setCompleted} like={like} />
         : weeklyPuzzle.type === 'jigsaw'

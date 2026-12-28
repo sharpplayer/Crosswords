@@ -8,7 +8,7 @@ import usePuzzleStorage from './usePuzzleStorage'
 import useProgressSync from './useProgressSync'
 import ProgressConflict from './ProgressConflict'
 
-function buildEntries(grid) {
+export function buildEntries(grid) {
   const across = []
   const down = []
   const numbers = {}

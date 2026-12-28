@@ -116,7 +116,7 @@ export default function Codeword({ puzzle, account, onCompletionChange, like }) 
       enterCell(cell, event.key)
     } else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
       event.preventDefault()
-      const columns = cell.startsWith('grid-') ? puzzle.grid[0].length : cell.startsWith('key-') ? (mobileKeyboard ? 7 : 13) : 15
+      const columns = cell.startsWith('grid-') ? puzzle.grid[0].length : cell.startsWith('key-') ? (mobileKeyboard ? 7 : 13) : puzzle.versePattern[0].length
       moveFocus(cell, { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[event.key])
     }
   }
@@ -193,7 +193,7 @@ export default function Codeword({ puzzle, account, onCompletionChange, like }) 
     </div></div>
     <div className="codeword-hints"><h2>Hint letters:</h2><div className="codeword-hint-badges">{puzzle.hints.map((number, index) => <button key={number} className={`codeword-hint-badge${revealed.includes(index) ? ' is-revealed' : ''}`} type="button" aria-label={revealed.includes(index) ? `Hint ${index + 1}: ${key[number]}` : `Reveal hint ${index + 1}`} title={revealed.includes(index) ? `Hint ${index + 1}: ${key[number]}` : `Reveal hint ${index + 1}`} disabled={busy || completed || revealed.includes(index)} onClick={() => revealHint(index)}>{revealed.includes(index) ? key[number] : '?'}</button>)}</div></div>
     <div className="codeword-key"><h2>Letter key</h2><div className="codeword-key-grid">{Array.from({ length: 26 }, (_, index) => <label key={index + 1} className="codeword-cell"><span>{index + 1}</span>{renderInput(`key-${index + 1}`, `Key number ${index + 1}`, key[index + 1])}</label>)}</div></div>
-    <div className="codeword-verse"><h2>Mystery verse</h2><p>Copy the decoded letters into these boxes manually.</p><div className="codeword-grid-scroll"><div className="codeword-grid" style={{ '--columns': 15 }}>{puzzle.versePattern.flatMap((row, rowIndex) => [...row].map((cell, column) => cell === '#'
+    <div className="codeword-verse"><h2>Mystery verse</h2><p>Copy the decoded letters into these boxes manually.</p><div className="codeword-grid-scroll"><div className="codeword-grid" style={{ '--columns': puzzle.versePattern[0].length }}>{puzzle.versePattern.flatMap((row, rowIndex) => [...row].map((cell, column) => cell === '#'
       ? <span key={`${rowIndex}-${column}`} className="codeword-block" aria-hidden="true" />
       : <label key={`${rowIndex}-${column}`} className="codeword-cell"><span>{verseNumbers[rowIndex]?.[column] ?? ''}</span>{renderInput(`verse-${rowIndex}-${column}`, `Mystery verse row ${rowIndex + 1}, column ${column + 1}${verseNumbers[rowIndex]?.[column] ? `, number ${verseNumbers[rowIndex][column]}` : ''}`, verse[`${rowIndex}-${column}`])}</label>))}</div></div></div>
     {!completed && !preview && mobileKeyboard && focusedCell && !keyboardDismissed && <div className="letter-keyboard codeword-keyboard" aria-label="Codeword keyboard">
