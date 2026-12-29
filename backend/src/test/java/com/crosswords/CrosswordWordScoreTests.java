@@ -32,6 +32,19 @@ class CrosswordWordScoreTests {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void groupsPairsLeftToRightWithFixedAndWildcardLetters() throws Exception {
+        jdbc.update("INSERT INTO crossword_words VALUES ('CAN'), ('CUT')");
+        mvc.perform(get("/api/designer/words/pair-counts").param("pattern", "**."))
+                .andExpect(status().isOk()).andExpect(content().json("{\"CA\":2,\"BA\":1,\"CU\":1}"));
+        mvc.perform(get("/api/designer/words/pair-counts").param("pattern", "*A*"))
+                .andExpect(status().isOk()).andExpect(content().json("{\"CT\":1,\"BT\":1,\"CN\":1}"));
+        for (String invalid : new String[]{"*.", "***", "*#*"}) {
+            mvc.perform(get("/api/designer/words/pair-counts").param("pattern", invalid))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
     @BeforeEach
     void setup() {
         var database = new EmbeddedDatabaseBuilder().generateUniqueName(true)

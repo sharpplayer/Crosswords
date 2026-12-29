@@ -59,6 +59,12 @@ public class CrosswordWordController {
                 .toList();
     }
 
+    @GetMapping("/api/designer/words/codeword-bank")
+    List<String> codewordBank(Authentication authentication) {
+        access.requireAdmin(authentication);
+        return jdbc.queryForList("SELECT word FROM crossword_words ORDER BY word", String.class);
+    }
+
     record LetterTemplate(Integer position, String template) {}
 
     @GetMapping("/api/designer/words/letter-counts")
@@ -75,6 +81,24 @@ public class CrosswordWordController {
                 """, rs -> {
                     counts.put(rs.getString(1), rs.getLong(2));
                 }, pattern.indexOf('*') + 1, pattern.length(), pattern.replace('.', '_').replace('*', '_'));
+        return counts;
+    }
+
+    @GetMapping("/api/designer/words/pair-counts")
+    Map<String, Long> pairCounts(Authentication authentication, @RequestParam("pattern") String pattern) {
+        access.requireAdmin(authentication);
+        if (pattern.length() > 50 || !pattern.matches("[A-Z.]*[*][A-Z.]*[*][A-Z.]*")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mark two empty squares with *.");
+        }
+        Map<String, Long> counts = new LinkedHashMap<>();
+        jdbc.query("""
+                SELECT CONCAT(SUBSTRING(word, ?, 1), SUBSTRING(word, ?, 1)) AS letters, COUNT(*)
+                FROM crossword_words WHERE LENGTH(word) = ? AND word LIKE ?
+                GROUP BY letters
+                """, rs -> {
+                    counts.put(rs.getString(1), rs.getLong(2));
+                }, pattern.indexOf('*') + 1, pattern.lastIndexOf('*') + 1,
+                pattern.length(), pattern.replace('.', '_').replace('*', '_'));
         return counts;
     }
 

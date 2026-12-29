@@ -1,11 +1,15 @@
+import { indexBank } from './rareWords'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { buildEntries } from './Crossword'
-import { scoringTemplates, scoreLabel, scoreClass, unfinishedEntries, cellScores, topLetters } from './wordScoring'
+import { scoringTemplates, scoreLabel, scoreClass, unfinishedEntries, cellScores, topLetters, wordSelection, groupedCounts, topCombinations } from './wordScoring'
 import { standardizeBracketedReferences } from './bibleReferences'
 
 import { codewordFields, createAlphabet, missingLetters } from './codewordDesign'
 
-const puzzleTypes = { crossword: 'Crossword', codeword: 'Codeword' }
+import { clueCitation } from './VersePreview'
+import { jigsawFields, jigsawRows, jigsawSizes } from './jigsawDesign'
+
+const puzzleTypes = { crossword: 'Crossword', codeword: 'Codeword', jigsaw: 'Jigsaw' }
 const translationStorageKey = 'crossword:designer:translations'
 const versionOptions = ['NONE', 'NIV', 'NKJV', 'KJV', 'ESV', 'AV']
 const versionCodePattern = /^[A-Z0-9]{2,20}$/
@@ -36,12 +40,15 @@ function loadAddedTranslations() {
   return []
 }
 
-const codewordSize = { width: 15, height: 21 }
-const crosswordSize = { width: 13, height: 13 }
+const sizes = {
+  crossword: { width: 13, height: 13 },
+  codeword: { width: 15, height: 21 },
+  jigsaw: { width: 15, height: 21 }
+}
 
-function freshDraft(codeword) {
-  const { width, height } = codeword ? codewordSize : crosswordSize
-  return { ...(codeword ? { alphabet: createAlphabet(), verse: '' } : {}), id: crypto.randomUUID(), title: '', note: '', width, height,
+function freshDraft(type) {
+  const { width, height } = sizes[type]
+  return { ...(type === 'codeword' ? { alphabet: createAlphabet(), verse: '' } : {}), id: crypto.randomUUID(), title: '', note: '', width, height,
     solution: Array(height).fill('.'.repeat(width)), symmetry: 'none', clues: { across: {}, down: {} } }
 }
 
@@ -66,17 +73,18 @@ function symmetricCells(row, column, height, width, mode) {
   return [...cells]
 }
 
-function loadDraft(storageKey, codeword) {
+function loadDraft(storageKey, type) {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey))
     if (saved && Number.isInteger(saved.width) && Number.isInteger(saved.height) &&
+      (type !== 'jigsaw' || [saved.width, saved.height].every(size => jigsawSizes.includes(size))) &&
       saved.width >= 2 && saved.width <= 50 && saved.height >= 2 && saved.height <= 50 &&
       Array.isArray(saved.solution) && saved.solution.length === saved.height &&
       saved.solution.every(row => typeof row === 'string' && row.length === saved.width && /^[A-Z.#]+$/.test(row))) {
       return saved
     }
   } catch { /* Start a new draft if browser storage is unavailable or malformed. */ }
-  return freshDraft(codeword)
+  return freshDraft(type)
 }
 
 function loadView(viewStorageKey) {
@@ -101,8 +109,8 @@ export default function CrosswordDesigner({ account }) {
   return <PuzzlePicker />
 }
 
-function hasDraftChanges(draft, codeword) {
-  const defaults = codeword ? codewordSize : crosswordSize
+function hasDraftChanges(draft, type) {
+  const defaults = sizes[type]
   return Boolean(draft && (draft.verse || draft.title.trim() || draft.note.trim() ||
     draft.width !== defaults.width || draft.height !== defaults.height ||
     (draft.symmetry && draft.symmetry !== 'none') || draft.solution.some(row => /[A-Z#]/.test(row)) ||
@@ -113,13 +121,12 @@ function PuzzlePicker() {
   const [type, setType] = useState('')
   const [error, setError] = useState('')
   const storageKey = `${type}:designer:draft`
-  const codeword = type === 'codeword'
-  const draft = useMemo(() => type && loadDraft(storageKey, codeword), [type, storageKey, codeword])
-  const hasDraft = hasDraftChanges(draft, codeword)
+  const draft = useMemo(() => type && loadDraft(storageKey, type), [type, storageKey])
+  const hasDraft = hasDraftChanges(draft, type)
 
   function startPuzzle() {
-    const current = loadDraft(storageKey, codeword)
-    if (hasDraftChanges(current, codeword) && !window.confirm(`Start a new ${type}? This will replace the current ${type} draft in this browser.`)) return
+    const current = loadDraft(storageKey, type)
+    if (hasDraftChanges(current, type) && !window.confirm(`Start a new ${type}? This will replace the current ${type} draft in this browser.`)) return
     try {
       localStorage.removeItem(`${type}:designer:view`)
       localStorage.removeItem(storageKey)
@@ -150,30 +157,48 @@ function PuzzlePicker() {
   </main>
 }
 
-function LetterTool({ solution, entries, cell }) {
+function LetterTool({ solution, entries, cell, selection, loadBank, onPick, children }) {
   const [result, setResult] = useState('')
   const [busy, setBusy] = useState(false)
   const [row, column] = cell?.split('-') ?? []
-  const directions = ['across', 'down'].filter(direction => entries.byCell[cell]?.[direction] != null)
+  const cells = selection?.cells || [cell]
+  const multiple = cells.length > 1
+  const main = selection?.direction || 'across'
+  const cross = main === 'across' ? 'down' : 'across'
+  const lookups = [
+    { direction: main, key: cells[0], label: main },
+    ...cells.map((key, index) => ({ direction: cross, key, index, label: multiple ? `${cross} ${index + 1}` : cross }))
+  ].filter(({ direction, key }) => entries.byCell[key]?.[direction] != null)
+  const directions = lookups.map(item => item.label)
+  const action = multiple ? 'Find top 10 combinations' : 'Find top 5 letters'
   const enabled = solution[row]?.[column] === '.' && directions.length > 0
 
   async function suggest() {
     setBusy(true)
-    setResult('Checking A–Z…')
+    setResult(multiple ? 'Checking combinations...' : 'Checking A-Z...')
     try {
-      const counts = await Promise.all(directions.map(async direction => {
-        const entry = entries[direction].find(item => item.number === entries.byCell[cell][direction])
+      const bank = cells.length > 2 ? await loadBank() : null
+      const counts = await Promise.all(lookups.map(async ({ direction, key: target }) => {
+        const entry = entries[direction].find(item => item.number === entries.byCell[target][direction])
         const pattern = entry.cells.map(key => {
           const [r, c] = key.split('-')
-          return key === cell ? '*' : solution[r][c]
+          return cells.includes(key) ? '*' : solution[r][c]
         }).join('')
-        const response = await fetch(`/api/designer/words/letter-counts?pattern=${pattern}`)
+        if (bank) return groupedCounts(pattern, bank)
+        const endpoint = multiple && direction === main ? 'pair-counts' : 'letter-counts'
+        const response = await fetch(`/api/designer/words/${endpoint}?pattern=${pattern}`)
         if (!response.ok) throw new Error('Letter lookup failed')
         return response.json()
       }))
-      const best = topLetters(counts)
+      const crossings = []
+      lookups.forEach(({ index }, i) => {
+        if (index != null) crossings[index] = counts[i]
+      })
+      const best = multiple
+        ? topCombinations(counts[0], ...crossings)
+        : topLetters(counts)
       if (!best.length) {
-        setResult('No letter fits all available directions.')
+        setResult(multiple ? 'No combination fits all available directions.' : 'No letter fits all available directions.')
         return
       }
       setResult(best)
@@ -184,31 +209,38 @@ function LetterTool({ solution, entries, cell }) {
     }
   }
 
-  return <div className="designer-clue-heading">
-    <button type="button" className="designer-icon-button" disabled={!enabled || busy} onClick={suggest}
-      aria-label="Find top 5 letters" title="Find top 5 letters">
-      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M3 20 10 4l7 16M6 14h8M19 3v6m-3-3h6" />
-      </svg>
-    </button>
+  return <div>
+    <div className="designer-tool-row">
+      {children}
+      <button type="button" className="designer-icon-button" disabled={!enabled || busy} onClick={suggest}
+        aria-label={action} title={action}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 20 10 4l7 16M6 14h8M19 3v6m-3-3h6" />
+        </svg>
+      </button>
+    </div>
     <div role="status">
       {Array.isArray(result) ? <ol>
         {result.map(({ letter, factors, score }) => <li key={letter}>
-          <strong>{letter}</strong> — {directions.map((direction, i) => `${factors[i]} ${direction}`).join(' × ')}
-          {directions.length > 1 && ` = ${score}`}
+          <button type="button" className="designer-letter-result" title={`Fill with ${letter}`}
+            onClick={() => onPick(cells, letter)}>
+            <strong>{letter}</strong> — {directions.map((direction, i) => `${factors[i]} ${direction}`).join(' × ')}
+            {directions.length > 1 && ` = ${score}`}
+          </button>
         </li>)}
-      </ol> : result || (enabled ? 'Find top 5 letters' : 'Select an empty square')}
+      </ol> : result || (enabled ? action : 'Select an empty square')}
     </div>
   </div>
 }
 
 function GridDesigner({ type }) {
   const codeword = type === 'codeword'
+  const jigsaw = type === 'jigsaw'
   const name = puzzleTypes[type]
   const storageKey = `${type}:designer:draft`
   const viewStorageKey = `${type}:designer:view`
   const [initialView] = useState(() => loadView(viewStorageKey))
-  const [draft, setDraft] = useState(() => loadDraft(storageKey, codeword))
+  const [draft, setDraft] = useState(() => loadDraft(storageKey, type))
   const missing = codeword && missingLetters(draft.solution)
   const [message, setMessage] = useState('')
   const [saved, setSaved] = useState(false)
@@ -224,6 +256,13 @@ function GridDesigner({ type }) {
   const [gatewayVersion, setGatewayVersion] = useState('NIV')
   const cellRefs = useRef({})
   const repeatedPressRef = useRef(false)
+  const suppressClick = useRef(false)
+  const dragStart = useRef(null)
+  const toolsRef = useRef(null)
+  const [picks, setPicks] = useState([])
+  const [tapMode, setTapMode] = useState(false)
+  const [pickError, setPickError] = useState('')
+  const bankCache = useRef(null)
   const searchController = useRef(null)
   const scoreHeaders = useRef(null)
   const grid = useMemo(() => draft.solution.map(row => row.replace(/[A-Z]/g, '.')), [draft.solution])
@@ -254,7 +293,12 @@ function GridDesigner({ type }) {
       controller.abort()
     }
   }, [unfinished, counts])
+  useEffect(() => { setPicks([]) }, [draft.solution])
+  const selection = wordSelection(draft.solution, entries, picks)
   const active = selected && entries[selected.direction].find(entry => entry.number === selected.number)
+  const rows = jigsaw ? jigsawRows(draft.solution) : []
+  const row = rows.find(item => item.number === Number(focusedCell?.split('-')[0]) + 1)
+  const rowText = draft.clues.across[row?.number] || ''
   const clueText = active ? draft.clues[active.direction]?.[active.number] || '' : ''
   useEffect(() => {
     try {
@@ -278,6 +322,15 @@ function GridDesigner({ type }) {
     window.addEventListener('pagehide', saveScroll)
     return () => window.removeEventListener('pagehide', saveScroll)
   }, [selected, focusedCell, viewStorageKey])
+
+  async function loadBank() {
+    if (!bankCache.current) {
+      const response = await fetch('/api/designer/words/codeword-bank')
+      if (!response.ok) throw new Error('Word bank unavailable')
+      bankCache.current = indexBank(await response.json())
+    }
+    return bankCache.current
+  }
 
   const trailingReference = clueText.match(/\([^()]*\)(?=\s*$)/)
   const pattern = active?.cells.map(key => {
@@ -422,6 +475,15 @@ function GridDesigner({ type }) {
     setMessage('')
   }
 
+  function placeSuggestion(cells, letters) {
+    cells.forEach((key, index) => {
+      const [row, column] = key.split('-').map(Number)
+      editCell(row, column, letters[index])
+    })
+    setTapMode(false)
+    focusCell(focusedCell)
+  }
+
   function toggleBlock(row, column) {
     const block = draft.solution[row][column] !== '#'
     const affected = symmetricCells(row, column, draft.height, draft.width, draft.symmetry || 'none')
@@ -444,7 +506,65 @@ function GridDesigner({ type }) {
     setMessage('')
   }
 
+  function toggleTapMode() {
+    if (!tapMode) {
+      setFocusedCell(null)
+      setSelected(null)
+    }
+    setTapMode(!tapMode)
+    setKeyboardDismissed(true)
+    setPicks([])
+    setPickError('')
+    dragStart.current = null
+  }
+
+  function tapSquare(key) {
+    const next = picks.includes(key) ? picks.filter(item => item !== key) : [...picks, key]
+    const group = wordSelection(draft.solution, entries, next)
+    if (next.length && !group) {
+      setPickError('Choose empty squares in one across or down word.')
+      return
+    }
+    setPickError('')
+    setPicks(next)
+    setFocusedCell(next.at(-1) || null)
+    setSelected(group && { direction: group.direction, number: group.number })
+  }
+
+  function startSelection(event, key) {
+    if (tapMode) return
+    if (event.button !== 0 || !event.isPrimary) return
+    suppressClick.current = false
+    repeatedPressRef.current = document.activeElement === event.currentTarget
+    const extend = event.shiftKey && focusedCell
+    if (extend) event.preventDefault()
+    dragStart.current = { key: extend || key, id: event.pointerId }
+  }
+
+  function finishSelection(event) {
+    const start = dragStart.current
+    dragStart.current = null
+    if (!start || event.pointerId !== start.id) return
+    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-square]')
+    const end = target?.dataset.square
+    if (!end || start.key === end) return
+    const selection = wordSelection(draft.solution, entries, [start.key, end])
+    if (!selection) {
+      setMessage('A+ needs two empty squares in the same across or down word.')
+      return
+    }
+    suppressClick.current = true
+    focusCell(end)
+    setFocusedCell(end)
+    setPicks(selection.cells)
+    setSelected({ direction: selection.direction, number: selection.number })
+    setMessage('')
+    toolsRef.current.open = true
+  }
+
   function chooseCell(key, toggle = false) {
+    setPicks([])
+    setTapMode(false)
     const options = entries.byCell[key]
     setFocusedCell(key)
     setKeyboardDismissed(false)
@@ -599,6 +719,15 @@ function GridDesigner({ type }) {
       setMessage('Enter a title of up to 240 characters using letters or numbers.')
       return
     }
+    if (jigsaw) {
+      const fields = jigsawFields(draft.solution, draft.clues.across)
+      if (fields.error) {
+        setMessage(fields.error)
+        return
+      }
+      download({ id: draft.id, type, slug, title, note: draft.note.trim(), ...fields })
+      return
+    }
     if (codeword) {
       const fields = codewordFields(draft.solution, draft.verse, draft.alphabet)
       if (fields.error) {
@@ -670,8 +799,12 @@ function GridDesigner({ type }) {
     {!saved && <p role="alert">Browser storage is unavailable. Download the JSON to keep your work.</p>}
     <div className="designer-settings">
       <label>Title<input value={draft.title} maxLength={240} onChange={event => setDraft(current => ({ ...current, title: event.target.value }))} /></label>
-      <label>Width<input type="number" min="2" max="50" value={draft.width} onChange={event => resize('width', event.target.value)} /></label>
-      <label>Height<input type="number" min="2" max="50" value={draft.height} onChange={event => resize('height', event.target.value)} /></label>
+      {['width', 'height'].map(dimension => <label key={dimension}>
+        {dimension === 'width' ? 'Width' : 'Height'}
+        {jigsaw ? <select value={draft[dimension]} onChange={event => resize(dimension, event.target.value)}>
+          {jigsawSizes.map(size => <option key={size}>{size}</option>)}
+        </select> : <input type="number" min="2" max="50" value={draft[dimension]} onChange={event => resize(dimension, event.target.value)} />}
+      </label>)}
       <label>Instructions<input value={draft.note} onChange={event => setDraft(current => ({ ...current, note: event.target.value }))} /></label>
       <label>Block symmetry<select value={draft.symmetry || 'none'} onChange={event => setDraft(current => ({ ...current, symmetry: event.target.value }))}>
         <option value="none">None</option><option value="vertical-horizontal">Vertical + horizontal</option>
@@ -689,27 +822,56 @@ function GridDesigner({ type }) {
       </div>
       <p>{missing ? `Letters still needed in the grid: ${missing}` : 'All 26 letters used.'}</p>
     </>}
-    <p className="designer-grid-hint">Double click or right click a square to apply the selected block symmetry.</p>
+    <p className="designer-grid-hint" role="status">{tapMode
+      ? pickError || `${picks.length} selected. Tap empty squares in one across or down word. Tap again to remove. Use A+ below the grid.`
+      : 'For A+, turn on Select squares in Tools, drag between two squares or Shift-click. Double click or right click to change blocks.'}</p>
     <div className="designer-layout">
       <div className="designer-board">
-      <div className="designer-grid-wrap"><div className="designer-grid" style={{ '--columns': draft.width }} role="grid" aria-label={`${name} design grid`}>
+      <div className="designer-grid-wrap"><div className="designer-grid" data-selecting={tapMode || undefined} style={{ '--columns': draft.width }} role="grid" onPointerUp={finishSelection} onPointerCancel={() => { dragStart.current = null }} aria-label={`${name} design grid`}>
         {draft.solution.map((line, row) => [...line].map((letter, column) => {
           const key = `${row}-${column}`
-          return <label data-score={scores.has(key) ? scoreClass(scores.get(key)) : undefined}
+          return <label data-square={key} data-paired={selection?.cells.includes(key) || undefined} data-score={scores.has(key) ? scoreClass(scores.get(key)) : undefined}
             className={`designer-cell${letter === '#' ? ' blocked' : ''}${active?.cells.includes(key) ? ' active' : ''}${focusedCell === key ? ' focused' : ''}`} key={key}>
-            {!codeword && entries.numbers[key] && <span>{entries.numbers[key]}</span>}
+            {type === 'crossword' && entries.numbers[key] && <span>{entries.numbers[key]}</span>}
             {letter !== '#' && <input ref={element => { cellRefs.current[key] = element }} aria-label={`Row ${row + 1}, column ${column + 1}`} readOnly value={letter === '.' ? '' : letter}
-              onFocus={() => { if (focusedCell !== key) chooseCell(key) }}
-              onPointerDown={event => { repeatedPressRef.current = document.activeElement === event.currentTarget }}
-              onClick={() => { chooseCell(key, repeatedPressRef.current); repeatedPressRef.current = false }}
-              onKeyDown={event => handleCellKey(event, key, row, column)} onDoubleClick={() => toggleBlock(row, column)}
-              onContextMenu={event => { event.preventDefault(); toggleBlock(row, column) }} />}
-            {letter === '#' && <button type="button" aria-label={`Unblock row ${row + 1}, column ${column + 1}`} onClick={event => { if (event.detail === 0) toggleBlock(row, column) }} onDoubleClick={() => toggleBlock(row, column)} />}
+              onFocus={() => { if (!tapMode && focusedCell !== key) chooseCell(key) }}
+              onPointerDown={event => startSelection(event, key)}
+              onClick={() => {
+                if (tapMode) tapSquare(key)
+                else if (!suppressClick.current) chooseCell(key, repeatedPressRef.current)
+                repeatedPressRef.current = false
+              }}
+              onKeyDown={event => {
+                if (!tapMode) handleCellKey(event, key, row, column)
+                else if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  tapSquare(key)
+                }
+              }} onDoubleClick={tapMode ? undefined : () => toggleBlock(row, column)}
+              onContextMenu={event => { event.preventDefault(); if (!tapMode) toggleBlock(row, column) }} />}
+            {letter === '#' && <button type="button" disabled={tapMode} aria-label={`Unblock row ${row + 1}, column ${column + 1}`} onClick={event => { if (event.detail === 0) toggleBlock(row, column) }} onDoubleClick={() => toggleBlock(row, column)} />}
           </label>
         }))}
       </div></div>
+      {tapMode && selection && <LetterTool key={picks.join(',')} selection={selection} cell={focusedCell}
+        solution={draft.solution} entries={entries} loadBank={loadBank} onPick={placeSuggestion} />}
       <div className="designer-selected-clue">
-        {!codeword && (active ? <>
+        {jigsaw && (row ? <>
+          <label><strong>Row {row.number} ({row.words.map(word => word.length).join(', ')})</strong>
+            <input value={rowText} onChange={event => setClue('across', row.number, event.target.value)}
+              placeholder={row.words.map((_, i) => 'Clue ' + (i + 1)).join('; ')} />
+          </label>
+          <small>{row.words.length === 1 ? 'Enter one clue.' : `Enter ${row.words.length} clues separated by semicolons.`}</small>
+          {rowText.split(';').map((part, index) => {
+            const citation = clueCitation(part.trim())
+            if (!citation) return null
+            const query = new URLSearchParams({ search: citation.reference, version: citation.version })
+            return <div key={index}><a href={`https://www.biblegateway.com/passage/?${query}`} target="_blank" rel="noopener noreferrer">
+              Clue {index + 1} &middot; {citation.reference} ({citation.version}) on Bible Gateway
+            </a></div>
+          })}
+        </> : <span>{focusedCell ? 'No across words in this row.' : 'Select a row to write its clues.'}</span>)}
+        {type === 'crossword' && (active ? <>
           <div className="designer-clue-heading">
             <label htmlFor="designer-active-clue"><strong>{active.number} {active.direction === 'across' ? 'Across' : 'Down'} ({active.cells.length})</strong></label>
             <button className="designer-icon-button" type="button" onClick={formatClueReference} disabled={!trailingReference} aria-label="Standardise Bible reference" title="Standardise Bible reference">
@@ -761,11 +923,29 @@ function GridDesigner({ type }) {
         </div>}
       </div>
       <div className="designer-sidebar">
-      <details className="all-clues designer-tools">
+      <details ref={toolsRef} className="all-clues designer-tools">
         <summary>Tools</summary>
-        <LetterTool key={focusedCell + ':' + draft.solution.join('/')} solution={draft.solution} entries={entries} cell={focusedCell} />
+        <LetterTool onPick={placeSuggestion} selection={selection} loadBank={loadBank} key={picks.join(',') + ':' + focusedCell + ':' + draft.solution.join('/')} solution={draft.solution} entries={entries} cell={focusedCell}>
+          <button type="button" className="designer-icon-button designer-select-squares"
+            aria-label="Select squares for A+" aria-pressed={tapMode} onClick={toggleTapMode}
+            title={tapMode ? 'Cancel A+ selection' : 'Select squares for A+'}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="2" y="2" width="8" height="8" rx="2" />
+              <rect x="14" y="14" width="8" height="8" rx="2" />
+              <path d="M4 6l1.5 1.5L8 4.5M16 18l1.5 1.5L20 16.5" />
+              <path opacity=".55" d="M15 3h6v6M9 21H3v-6" />
+            </svg>
+          </button>
+        </LetterTool>
       </details>
-      {!codeword && <details className="all-clues designer-all-clues"><summary>All clues</summary>
+      {jigsaw && <details className="all-clues designer-all-clues"><summary>Row clues</summary>
+        <div className="clue-list">{rows.map(item => <button type="button" key={item.number}
+          className={item === row ? 'selected' : ''}
+          onClick={() => chooseCell(`${item.number - 1}-${item.start}`)}>
+          <strong>{item.number}.</strong> {draft.clues.across[item.number] || item.words.join('; ')}
+        </button>)}</div>
+      </details>}
+      {type === 'crossword' && <details className="all-clues designer-all-clues"><summary>All clues</summary>
         <div className="clue-columns">{['across', 'down'].map(direction => <div className="clue-list" key={direction}>
           <h2>{direction === 'across' ? 'Across' : 'Down'}</h2>
           {entries[direction].map(entry => <button type="button" className={active?.direction === direction && active.number === entry.number ? 'selected' : ''} key={entry.number}

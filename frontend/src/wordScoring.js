@@ -65,3 +65,44 @@ export function topLetters(counts) {
   }
   return candidates.sort((a, b) => b.score - a.score).slice(0, 5)
 }
+
+export function wordSelection(solution, entries, keys) {
+  if (!keys.length || new Set(keys).size !== keys.length) return null
+  for (const key of keys) {
+    const [row, column] = key.split('-')
+    if (solution[row]?.[column] !== '.') return null
+  }
+  for (const direction of ['across', 'down']) {
+    const number = entries.byCell[keys[0]]?.[direction]
+    if (number == null || !keys.every(key => entries.byCell[key]?.[direction] === number)) continue
+    const entry = entries[direction].find(item => item.number === number)
+    return { direction, number, cells: entry.cells.filter(key => keys.includes(key)) }
+  }
+  return null
+}
+
+export function groupedCounts(pattern, bank) {
+  const positions = [...pattern].flatMap((char, index) => char === '*' ? [index] : [])
+  const matches = new RegExp('^' + pattern.replaceAll('*', '.') + '$')
+  const counts = {}
+  for (const word of bank.lengths.get(pattern.length) || []) {
+    if (!matches.test(word)) continue
+    const letters = positions.map(index => word[index]).join('')
+    counts[letters] = (counts[letters] || 0) + 1
+  }
+  return counts
+}
+
+export function topCombinations(main, ...crossings) {
+  const candidates = []
+  for (const [letter, count] of Object.entries(main)) {
+    const factors = [count]
+    crossings.forEach((counts, index) => {
+      if (counts) factors.push(counts[letter[index]] ?? 0)
+    })
+    const score = factors.reduce((product, factor) => product * BigInt(factor), 1n)
+    if (score > 0n) candidates.push({ letter, factors, score })
+  }
+  return candidates.sort((a, b) => a.score === b.score ? a.letter.localeCompare(b.letter)
+    : a.score > b.score ? -1 : 1).slice(0, 10)
+}
